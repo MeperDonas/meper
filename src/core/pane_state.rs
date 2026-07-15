@@ -21,6 +21,16 @@ pub enum Agent {
     Git,
     /// A build tool (cargo build, make, msbuild).
     BuildTool,
+    /// Node.js / npm / npx runtime.
+    Node,
+    /// Python interpreter / pip / poetry.
+    Python,
+    /// Rust toolchain (cargo, rustc, rustup).
+    Rust,
+    /// Docker or container runtime.
+    Docker,
+    /// An SSH session.
+    Ssh,
     /// Could not determine the agent type.
     Unknown,
 }
@@ -61,6 +71,10 @@ pub struct PaneState {
     /// Clean ANSI-parsed screen text from the vt100 parser.
     /// Updated on every PTY output event; used for rendering.
     pub terminal_screen: String,
+    /// Vertical scroll offset for the terminal viewport (default 0).
+    pub scroll_offset: usize,
+    /// Progress percentage 0–100 from OSC 9;4 sequences.
+    pub progress: Option<u8>,
 }
 
 impl PaneState {
@@ -73,6 +87,8 @@ impl PaneState {
             agent_state: AgentState::default(),
             scrollback: Vec::new(),
             terminal_screen: String::new(),
+            scroll_offset: 0,
+            progress: None,
         }
     }
 }

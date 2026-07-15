@@ -3,6 +3,7 @@ use crate::core::state::AppState;
 use crate::ui::command_palette::{ActionRegistry, FuzzyMatcher};
 use crate::ui::sidebar::Sidebar;
 use crate::ui::widgets::status_bar::StatusBar;
+use crate::ui::widgets::tab_bar::TabBar;
 use crate::ui::widgets::terminal_pane::TerminalPane;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
@@ -22,13 +23,23 @@ impl StatefulWidget for AppWidget {
         // Layer 0: background
         buf.set_style(area, Style::default().bg(Color::Black));
 
-        // Layout: pane area (rest) + status bar (1 row) at bottom
+        // Layout: tab_bar (1 row) + pane area (rest) + status bar (1 row) at bottom
         let main = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Min(0), Constraint::Length(1)])
+            .constraints([Constraint::Length(1), Constraint::Min(0), Constraint::Length(1)])
             .split(area);
 
-        let pane_area = main[0];
+        let tab_area = main[0];
+        let pane_area = main[1];
+
+        // Render tab bar when there are workspaces.
+        if state.workspace_count() > 1 {
+            TabBar {
+                workspaces: &state.workspaces,
+                active_index: state.active_workspace,
+            }
+            .render(tab_area, buf);
+        }
 
         // Disconnected overlay: full-screen message when server connection is lost.
         if state.disconnected {
@@ -59,17 +70,17 @@ impl StatefulWidget for AppWidget {
 
             StatusBar {
                 prefix_active: state.prefix.is_some(),
-                pane_count: state.panes.len(),
+                pane_count: state.pane_count(),
                 active_agent: None,
                 active_agent_state: AgentState::Unknown,
                 session_name: "meper",
             }
-            .render(main[1], buf);
+            .render(main[2], buf);
             return;
         }
 
         // Render panes. If no panes exist, show a placeholder.
-        if state.panes.is_empty() {
+        if state.panes().is_empty() {
             StatusBar {
                 prefix_active: state.prefix.is_some(),
                 pane_count: 0,
@@ -77,23 +88,23 @@ impl StatefulWidget for AppWidget {
                 active_agent_state: AgentState::Unknown,
                 session_name: "meper",
             }
-            .render(main[1], buf);
+            .render(main[2], buf);
             return;
         }
 
         // Layer 1: compute pane layout using the binary tree.
-        let pane_rects = state.pane_tree.compute_layout(pane_area);
+        let pane_rects = state.pane_tree().compute_layout(pane_area);
         let active_id = state.active_pane();
 
         for (pane_id, rect) in &pane_rects {
-            if let Some(pane) = state.panes.iter().find(|p| p.id == *pane_id) {
+            if let Some(pane) = state.panes().iter().find(|p| p.id == *pane_id) {
                 let focused = active_id == Some(*pane_id);
                 TerminalPane { pane, focused }.render(*rect, buf);
             }
         }
 
         // Layer 2: status bar at the bottom
-        let pane_count = state.panes.len();
+        let pane_count = state.pane_count();
         let active_pane_data = state.active_pane_state();
         StatusBar {
             prefix_active: state.prefix.is_some(),
@@ -104,7 +115,7 @@ impl StatefulWidget for AppWidget {
                 .unwrap_or(AgentState::Unknown),
             session_name: "meper",
         }
-        .render(main[1], buf);
+        .render(main[2], buf);
 
         // Layer 3: sidebar overlay (left 20%)
         if state.sidebar_visible {
@@ -116,7 +127,7 @@ impl StatefulWidget for AppWidget {
                 height: area.height.saturating_sub(1),
             };
             Clear.render(sidebar_area, buf);
-            Sidebar { panes: &state.panes, active_pane: active_id }.render(sidebar_area, buf);
+            Sidebar { panes: state.panes(), active_pane: active_id }.render(sidebar_area, buf);
         }
 
         // Layer 4: command palette modal overlay (centered)

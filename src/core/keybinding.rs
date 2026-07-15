@@ -168,6 +168,9 @@ impl KeybindingTrie {
 /// | `Ctrl+a` ` `   | OpenPalette     |
 /// | `Ctrl+a` `↑`   | ResizeIncrease  |
 /// | `Ctrl+a` `↓`   | ResizeDecrease  |
+/// | `Ctrl+a` `t`   | NewTab          |
+/// | `Ctrl+a` `n`   | NextTab         |
+/// | `Ctrl+a` `p`   | PrevTab         |
 pub fn default_bindings() -> Vec<(Vec<KeyEvent>, Command)> {
     let ctrl_a = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL);
     let none = KeyModifiers::NONE;
@@ -192,6 +195,10 @@ pub fn default_bindings() -> Vec<(Vec<KeyEvent>, Command)> {
         // Resize
         (vec![ctrl_a, KeyEvent::new(KeyCode::Up, none)], Command::ResizeIncrease),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Down, none)], Command::ResizeDecrease),
+        // Workspace tabs
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('t'), none)], Command::NewTab),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('n'), none)], Command::NextTab),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('p'), none)], Command::PrevTab),
     ]
 }
 

@@ -5,6 +5,7 @@ pub use pane_state::{Agent, AgentState, PaneId, PaneState};
 pub use pane_tree::{Direction, PaneTree};
 pub use session_manager::SessionManager;
 pub use state::AppState;
+pub use workspace::Workspace;
 
 pub mod error;
 pub mod event;
@@ -15,3 +16,4 @@ pub mod pane_state;
 pub mod pane_tree;
 pub mod session_manager;
 pub mod state;
+pub mod workspace;

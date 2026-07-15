@@ -282,7 +282,7 @@ async fn handle_pane_resize(
 async fn handle_pane_list(state: &Arc<RwLock<AppState>>) -> Result<Value, (i32, String)> {
     let s = state.read().await;
     let panes: Vec<Value> = s
-        .panes
+        .panes()
         .iter()
         .map(|p| {
             json!({
@@ -308,7 +308,7 @@ async fn handle_server_quit(state: &Arc<RwLock<AppState>>) -> Result<Value, (i32
 async fn handle_session_info(state: &Arc<RwLock<AppState>>) -> Result<Value, (i32, String)> {
     let s = state.read().await;
     Ok(json!({
-        "panes": s.panes.len(),
+        "panes": s.panes().len(),
         "shell": s.config.shell,
         "quit_requested": s.quit_requested,
     }))

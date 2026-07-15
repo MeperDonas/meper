@@ -310,7 +310,7 @@ impl EventLoop {
             }
             Event::Resize(cols, rows) => {
                 let mut s = state.write().await;
-                let ids: Vec<PaneId> = s.panes.iter().map(|p| p.id).collect();
+                let ids: Vec<PaneId> = s.panes().iter().map(|p| p.id).collect();
                 for id in ids {
                     let _ = s.sessions.resize(id, rows, cols);
                 }
@@ -364,7 +364,7 @@ impl EventLoop {
             Command::ClosePane => {
                 let mut s = state.write().await;
                 if let Some(active_id) = s.active_pane() {
-                    if s.panes.len() <= 1 {
+                    if s.pane_count() <= 1 {
                         s.quit_requested = true;
                     } else {
                         let _ = s.sessions.kill(active_id);
@@ -379,12 +379,12 @@ impl EventLoop {
                     match s.sessions.spawn_inner(&shell) {
                         Ok(new_id) => {
                             let pane = PaneState::new(new_id, shell);
-                            s.pane_tree.split_specific(
+                            s.pane_tree_mut().split_specific(
                                 active_id,
                                 crate::core::pane_tree::Direction::Horizontal,
                                 new_id,
                             );
-                            s.panes.push(pane);
+                            s.add_pane(pane);
                             s.set_active_pane(new_id);
                             if let Some(rx) = s.sessions.take_event_rx(new_id) {
                                 let tx = merged_pty_tx.clone();
@@ -405,12 +405,12 @@ impl EventLoop {
                     match s.sessions.spawn_inner(&shell) {
                         Ok(new_id) => {
                             let pane = PaneState::new(new_id, shell);
-                            s.pane_tree.split_specific(
+                            s.pane_tree_mut().split_specific(
                                 active_id,
                                 crate::core::pane_tree::Direction::Vertical,
                                 new_id,
                             );
-                            s.panes.push(pane);
+                            s.add_pane(pane);
                             s.set_active_pane(new_id);
                             if let Some(rx) = s.sessions.take_event_rx(new_id) {
                                 let tx = merged_pty_tx.clone();
@@ -428,7 +428,7 @@ impl EventLoop {
                 let mut s = state.write().await;
                 if let Some(current) = s.active_pane()
                     && let Some(next) =
-                        s.pane_tree.navigate(current, crate::core::pane_tree::Direction::Horizontal)
+                        s.pane_tree().navigate(current, crate::core::pane_tree::Direction::Horizontal)
                 {
                     s.set_active_pane(next);
                 }
@@ -436,7 +436,7 @@ impl EventLoop {
             Command::NavigateRight => {
                 let mut s = state.write().await;
                 if let Some(current) = s.active_pane()
-                    && let Some(next) = s.pane_tree.navigate_forward(current)
+                    && let Some(next) = s.pane_tree().navigate_forward(current)
                 {
                     s.set_active_pane(next);
                 }
@@ -445,7 +445,7 @@ impl EventLoop {
                 let mut s = state.write().await;
                 if let Some(current) = s.active_pane()
                     && let Some(next) =
-                        s.pane_tree.navigate(current, crate::core::pane_tree::Direction::Vertical)
+                        s.pane_tree().navigate(current, crate::core::pane_tree::Direction::Vertical)
                 {
                     s.set_active_pane(next);
                 }
@@ -453,7 +453,7 @@ impl EventLoop {
             Command::NavigateDown => {
                 let mut s = state.write().await;
                 if let Some(current) = s.active_pane()
-                    && let Some(next) = s.pane_tree.navigate_forward(current)
+                    && let Some(next) = s.pane_tree().navigate_forward(current)
                 {
                     s.set_active_pane(next);
                 }
@@ -469,14 +469,82 @@ impl EventLoop {
             Command::ResizeIncrease => {
                 let mut s = state.write().await;
                 if let Some(active_id) = s.active_pane() {
-                    s.pane_tree.resize(active_id, 0.05);
+                    s.pane_tree_mut().resize(active_id, 0.05);
                 }
             }
             Command::ResizeDecrease => {
                 let mut s = state.write().await;
                 if let Some(active_id) = s.active_pane() {
-                    s.pane_tree.resize(active_id, -0.05);
+                    s.pane_tree_mut().resize(active_id, -0.05);
                 }
+            }
+            Command::NewTab => {
+                let (shell, new_id) = {
+                    let mut s = state.write().await;
+                    let shell = s.config.shell.clone();
+                    match s.sessions.spawn_inner(&shell) {
+                        Ok(id) => (shell, Some(id)),
+                        Err(e) => {
+                            tracing::error!("failed to spawn tab session: {e}");
+                            (shell, None)
+                        }
+                    }
+                };
+                if let Some(id) = new_id {
+                    let mut s = state.write().await;
+                    let tab_index = s.workspaces.len();
+                    let mut ws = crate::core::workspace::Workspace::new(
+                        tab_index,
+                        format!("meper-{tab_index}"),
+                        id,
+                    );
+                    let pane = PaneState::new(id, shell);
+                    ws.add_pane(pane);
+                    s.workspaces.push(ws);
+                    s.active_workspace = s.workspaces.len() - 1;
+                    if let Some(rx) = s.sessions.take_event_rx(id) {
+                        let tx = merged_pty_tx.clone();
+                        tokio::spawn(Self::forward_pty_events(id, rx, tx));
+                    }
+                    Self::spawn_detection_task(state.clone(), id, render_tx.clone());
+                }
+            }
+            Command::NextTab => {
+                let mut s = state.write().await;
+                let count = s.workspace_count();
+                if count > 1 {
+                    s.active_workspace = (s.active_workspace + 1) % count;
+                }
+            }
+            Command::PrevTab => {
+                let mut s = state.write().await;
+                let count = s.workspace_count();
+                if count > 1 {
+                    s.active_workspace = (s.active_workspace + count - 1) % count;
+                }
+            }
+            Command::CloseTab => {
+                let mut s = state.write().await;
+                if s.workspace_count() <= 1 {
+                    s.quit_requested = true;
+                } else {
+                    let ws_idx = s.active_workspace;
+                    // Kill all PTY sessions in the workspace being closed.
+                    let pane_ids: Vec<PaneId> =
+                        s.workspaces[ws_idx].panes.iter().map(|p| p.id).collect();
+                    for pid in pane_ids {
+                        let _ = s.sessions.kill(pid);
+                    }
+                    s.workspaces.remove(ws_idx);
+                    // Adjust active_workspace index.
+                    if s.active_workspace >= s.workspaces.len() {
+                        s.active_workspace = s.workspaces.len().saturating_sub(1);
+                    }
+                }
+            }
+            Command::RenameTab(ref name) => {
+                let mut s = state.write().await;
+                s.active_workspace_mut().name = name.clone();
             }
         }
     }
@@ -534,7 +602,7 @@ impl EventLoop {
                 if s.active_pane() == Some(pane_id) {
                     let _ = s.sessions.kill(pane_id);
                     s.remove_pane(pane_id);
-                    if s.panes.is_empty() {
+                    if s.pane_count() == 0 {
                         s.quit_requested = true;
                     }
                 } else {

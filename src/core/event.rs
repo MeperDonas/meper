@@ -66,4 +66,14 @@ pub enum Command {
     Detach,
     /// Quit meper entirely.
     Quit,
+    /// Create a new workspace tab (Ctrl+a t).
+    NewTab,
+    /// Switch to the next workspace tab (Ctrl+a n).
+    NextTab,
+    /// Switch to the previous workspace tab (Ctrl+a p).
+    PrevTab,
+    /// Rename the current workspace tab.
+    RenameTab(String),
+    /// Close the current workspace tab (Ctrl+a &).
+    CloseTab,
 }
