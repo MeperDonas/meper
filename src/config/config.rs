@@ -1,4 +1,6 @@
+use crate::ui::theme::Theme;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use thiserror::Error;
 
 /// MeperConfig holds user-facing configuration loaded from meper.toml.
@@ -10,6 +12,43 @@ pub struct MeperConfig {
     /// Milliseconds before the prefix key times out and input falls through to the PTY.
     #[serde(default = "default_prefix_timeout_ms")]
     pub prefix_timeout_ms: u64,
+    /// Theme configuration (colors, typography).
+    #[serde(default)]
+    pub theme: Theme,
+    /// User-defined keybinding overrides: chord → command name.
+    #[serde(default)]
+    pub keybindings: HashMap<String, String>,
+    /// Agent detection settings.
+    #[serde(default)]
+    pub agent: AgentConfig,
+}
+
+/// Agent detection configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentConfig {
+    /// Polling interval in milliseconds (minimum 100ms).
+    #[serde(default = "default_agent_poll_ms")]
+    pub poll_interval_ms: u64,
+    /// Whether agent detection is enabled.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+impl Default for AgentConfig {
+    fn default() -> Self {
+        Self {
+            poll_interval_ms: default_agent_poll_ms(),
+            enabled: true,
+        }
+    }
+}
+
+fn default_agent_poll_ms() -> u64 {
+    300
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_shell() -> String {
@@ -25,6 +64,9 @@ impl Default for MeperConfig {
         Self {
             shell: default_shell(),
             prefix_timeout_ms: default_prefix_timeout_ms(),
+            theme: Theme::default(),
+            keybindings: HashMap::new(),
+            agent: AgentConfig::default(),
         }
     }
 }

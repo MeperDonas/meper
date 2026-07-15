@@ -1,8 +1,8 @@
 pub use error::CoreError;
-pub use event::{Command, Direction, MeperEvent};
+pub use event::{Command, MeperEvent};
 pub use keybinding::{DispatchResult, KeybindingTrie, PrefixState};
 pub use pane_state::{Agent, AgentState, PaneId, PaneState};
-pub use pane_tree::PaneTree;
+pub use pane_tree::{Direction, PaneTree};
 pub use session_manager::SessionManager;
 pub use state::AppState;
 

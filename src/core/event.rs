@@ -1,8 +1,8 @@
 use crate::core::pane_state::PaneId;
 use crossterm::event::KeyEvent;
 
-// Re-export PaneId so existing code doesn't break on the import path.
-// The canonical definition lives in `pane_state.rs`.
+// Re-export Direction from pane_tree — it's the canonical definition.
+pub use crate::core::pane_tree::Direction;
 
 /// Central dispatch enum — every event in meper flows through one of these variants.
 #[derive(Debug, Clone)]
@@ -33,13 +33,6 @@ pub enum MeperEvent {
     ResizePane(Direction),
     /// The event loop should stop.
     Shutdown,
-}
-
-/// Split direction for pane tree operations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    Horizontal,
-    Vertical,
 }
 
 /// High-level commands dispatched by the keybinding trie or palette.
