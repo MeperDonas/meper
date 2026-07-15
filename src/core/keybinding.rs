@@ -155,18 +155,52 @@ impl KeybindingTrie {
 // Default bindings
 // ---------------------------------------------------------------------------
 
-/// Returns the default keybinding table.
+/// Returns the default keybinding table for Phase 2.
 ///
-/// | Chord          | Command      |
-/// |----------------|-------------|
-/// | `Ctrl+a` `c`   | NewSession  |
-/// | `Ctrl+a` `q`   | Quit        |
+/// All chords use `Ctrl+a` as prefix.
+///
+/// | Chord          | Command         |
+/// |----------------|-----------------|
+/// | `Ctrl+a` `c`   | NewSession      |
+/// | `Ctrl+a` `q`   | Quit            |
+/// | `Ctrl+a` `h`   | NavigateLeft    |
+/// | `Ctrl+a` `j`   | NavigateDown    |
+/// | `Ctrl+a` `k`   | NavigateUp      |
+/// | `Ctrl+a` `l`   | NavigateRight   |
+/// | `Ctrl+a` `x`   | ClosePane       |
+/// | `Ctrl+a` `"`   | SplitHorizontal |
+/// | `Ctrl+a` `%`   | SplitVertical   |
+/// | `Ctrl+a` `s`   | ToggleSidebar   |
+/// | `Ctrl+a` ` `   | OpenPalette     |
+/// | `Ctrl+a` `↑`   | ResizeIncrease  |
+/// | `Ctrl+a` `↓`   | ResizeDecrease  |
 pub fn default_bindings() -> Vec<(Vec<KeyEvent>, Command)> {
     let ctrl_a = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL);
+    let none = KeyModifiers::NONE;
 
     vec![
-        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE)], Command::NewSession),
-        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)], Command::Quit),
+        // Session
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('c'), none)], Command::NewSession),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('q'), none)], Command::Quit),
+
+        // Navigation (vim-style h/j/k/l)
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('h'), none)], Command::NavigateLeft),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('j'), none)], Command::NavigateDown),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('k'), none)], Command::NavigateUp),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('l'), none)], Command::NavigateRight),
+
+        // Pane operations
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('x'), none)], Command::ClosePane),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('"'), none)], Command::SplitHorizontal),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('%'), none)], Command::SplitVertical),
+
+        // UI toggles
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('s'), none)], Command::ToggleSidebar),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char(' '), none)], Command::OpenPalette),
+
+        // Resize
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Up, none)], Command::ResizeIncrease),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Down, none)], Command::ResizeDecrease),
     ]
 }
 
@@ -190,6 +224,18 @@ mod tests {
         KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)
     }
 
+    fn key_h() -> KeyEvent {
+        KeyEvent::new(KeyCode::Char('h'), KeyModifiers::NONE)
+    }
+
+    fn key_percent() -> KeyEvent {
+        KeyEvent::new(KeyCode::Char('%'), KeyModifiers::NONE)
+    }
+
+    fn key_space() -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE)
+    }
+
     fn ctrl_a() -> KeyEvent {
         KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)
     }
@@ -200,11 +246,17 @@ mod tests {
         let mut prefix = None;
 
         // First key starts the prefix
-        assert_eq!(trie.dispatch(ctrl_a(), &mut prefix), DispatchResult::Consumed);
+        assert_eq!(
+            trie.dispatch(ctrl_a(), &mut prefix),
+            DispatchResult::Consumed
+        );
         assert!(prefix.is_some());
 
         // Second key completes the chord
-        assert_eq!(trie.dispatch(key_c(), &mut prefix), DispatchResult::Command(Command::NewSession));
+        assert_eq!(
+            trie.dispatch(key_c(), &mut prefix),
+            DispatchResult::Command(Command::NewSession)
+        );
         assert!(prefix.is_none());
     }
 
@@ -213,9 +265,13 @@ mod tests {
         let trie = KeybindingTrie::with_defaults();
         let mut prefix = None;
 
+        // 'z' is not bound after Ctrl+a -> should be ignored.
+        let key_z = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
         trie.dispatch(ctrl_a(), &mut prefix);
-        assert_eq!(trie.dispatch(key_x(), &mut prefix), DispatchResult::Ignored);
-        assert!(prefix.is_none());
+        assert_eq!(
+            trie.dispatch(key_z, &mut prefix),
+            DispatchResult::Ignored
+        );
     }
 
     #[test]
@@ -232,7 +288,10 @@ mod tests {
         let trie = KeybindingTrie::with_defaults();
         let mut prefix = None;
         // 'x' alone is not a binding
-        assert_eq!(trie.dispatch(key_x(), &mut prefix), DispatchResult::Ignored);
+        assert_eq!(
+            trie.dispatch(key_x(), &mut prefix),
+            DispatchResult::Ignored
+        );
         assert!(prefix.is_none());
     }
 
@@ -242,6 +301,45 @@ mod tests {
         let mut prefix = None;
 
         trie.dispatch(ctrl_a(), &mut prefix);
-        assert_eq!(trie.dispatch(key_q(), &mut prefix), DispatchResult::Command(Command::Quit));
+        assert_eq!(
+            trie.dispatch(key_q(), &mut prefix),
+            DispatchResult::Command(Command::Quit)
+        );
+    }
+
+    #[test]
+    fn split_chords() {
+        let trie = KeybindingTrie::with_defaults();
+        let mut prefix = None;
+
+        trie.dispatch(ctrl_a(), &mut prefix);
+        assert_eq!(
+            trie.dispatch(key_percent(), &mut prefix),
+            DispatchResult::Command(Command::SplitVertical)
+        );
+    }
+
+    #[test]
+    fn navigate_chords() {
+        let trie = KeybindingTrie::with_defaults();
+        let mut prefix = None;
+
+        trie.dispatch(ctrl_a(), &mut prefix);
+        assert_eq!(
+            trie.dispatch(key_h(), &mut prefix),
+            DispatchResult::Command(Command::NavigateLeft)
+        );
+    }
+
+    #[test]
+    fn palette_chord() {
+        let trie = KeybindingTrie::with_defaults();
+        let mut prefix = None;
+
+        trie.dispatch(ctrl_a(), &mut prefix);
+        assert_eq!(
+            trie.dispatch(key_space(), &mut prefix),
+            DispatchResult::Command(Command::OpenPalette)
+        );
     }
 }

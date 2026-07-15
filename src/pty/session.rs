@@ -1,4 +1,3 @@
-use crate::core::event::SessionId;
 use crate::pty::error::PtyError;
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use std::io::Read;
@@ -11,7 +10,7 @@ static NEXT_SESSION_ID: AtomicUsize = AtomicUsize::new(0);
 /// Handle to a running PTY session — command sender (for writes/resize/kill)
 /// and event receiver (for output/errors/exit notifications).
 pub struct PtyHandle {
-    pub id: SessionId,
+    pub id: usize,
     pub cmd_tx: UnboundedSender<PtyCommand>,
     event_rx: Option<UnboundedReceiver<PtyEvent>>,
 }
@@ -38,13 +37,13 @@ pub enum PtyCommand {
 #[derive(Debug, Clone)]
 pub enum PtyEvent {
     /// The session was successfully spawned.
-    Started(SessionId),
+    Started(usize),
     /// Raw bytes received from the child process stdout.
     Output(Vec<u8>),
     /// A non-fatal error occurred (e.g. I/O failure).
     Error(String),
     /// The child process exited.
-    Exited(SessionId),
+    Exited(usize),
 }
 
 /// Factory for spawning PTY sessions.
