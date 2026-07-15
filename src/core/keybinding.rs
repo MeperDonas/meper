@@ -59,6 +59,12 @@ pub struct KeybindingTrie {
     root: TrieNode,
 }
 
+impl Default for KeybindingTrie {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl KeybindingTrie {
     /// Create an empty trie. Use `with_defaults()` if you want the built-in bindings.
     pub fn new() -> Self {

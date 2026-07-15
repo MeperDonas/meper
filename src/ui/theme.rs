@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 /// Colors are hex strings in `#RRGGBB` format. All fields have sensible
 /// defaults (Gruvbox-inspired dark theme with purple accent).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct Theme {
     /// Color palette.
     #[serde(default)]
@@ -87,14 +88,6 @@ fn default_true() -> bool {
     true
 }
 
-impl Default for Theme {
-    fn default() -> Self {
-        Self {
-            palette: ThemePalette::default(),
-            typography: Typography::default(),
-        }
-    }
-}
 
 impl Default for ThemePalette {
     fn default() -> Self {

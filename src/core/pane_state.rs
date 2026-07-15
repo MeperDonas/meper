@@ -27,6 +27,7 @@ pub enum Agent {
 
 /// Runtime state of the agent detected in a pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Default)]
 pub enum AgentState {
     /// Agent is waiting for input.
     Idle,
@@ -37,14 +38,10 @@ pub enum AgentState {
     /// The last operation produced an error.
     Error,
     /// No agent has been detected yet or detection has not started.
+    #[default]
     Unknown,
 }
 
-impl Default for AgentState {
-    fn default() -> Self {
-        Self::Unknown
-    }
-}
 
 /// Pure-data representation of a single pane — no OS resources, no PTY handles.
 ///

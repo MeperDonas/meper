@@ -30,6 +30,49 @@ impl StatefulWidget for AppWidget {
 
         let pane_area = main[1];
 
+        // Disconnected overlay: full-screen message when server connection is lost.
+        if state.disconnected {
+            let center_w = 40u16.min(area.width);
+            let center_h = 5u16.min(area.height);
+            let x = (area.width.saturating_sub(center_w)) / 2;
+            let y = (area.height.saturating_sub(center_h)) / 2;
+            let popup = Rect {
+                x: area.x + x,
+                y: area.y + y,
+                width: center_w,
+                height: center_h,
+            };
+            Clear.render(popup, buf);
+            let block = Block::default()
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(Color::Red))
+                .title(" Disconnected ")
+                .style(Style::default().bg(Color::Rgb(40, 40, 40)));
+            block.render(popup, buf);
+
+            let text_area = Rect {
+                x: popup.x + 2,
+                y: popup.y + 2,
+                width: popup.width.saturating_sub(4),
+                height: 1,
+            };
+            Paragraph::new(ratatui::text::Text::styled(
+                "Connection lost. Reconnecting...",
+                Style::default().fg(Color::White),
+            ))
+            .render(text_area, buf);
+
+            StatusBar {
+                prefix_active: state.prefix.is_some(),
+                pane_count: state.panes.len(),
+                active_agent: None,
+                active_agent_state: AgentState::Unknown,
+                session_name: "meper",
+            }
+            .render(main[0], buf);
+            return;
+        }
+
         // Render panes. If no panes exist, show a placeholder.
         if state.panes.is_empty() {
             StatusBar {

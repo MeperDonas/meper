@@ -33,6 +33,8 @@ pub struct AppState {
     pub palette_query: String,
     /// Set to true to signal the event loop to shut down.
     pub quit_requested: bool,
+    /// Whether the client has lost connection to the server.
+    pub disconnected: bool,
 }
 
 impl AppState {
@@ -49,6 +51,7 @@ impl AppState {
             palette_open: false,
             palette_query: String::new(),
             quit_requested: false,
+            disconnected: false,
         }
     }
 

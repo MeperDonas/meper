@@ -159,7 +159,7 @@ impl SessionRegistry {
     /// Determine the last-used session from the index (most recently created).
     pub fn last_session(&self) -> anyhow::Result<Option<SessionIndexEntry>> {
         let mut sessions = self.list()?;
-        sessions.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        sessions.sort_by_key(|b| std::cmp::Reverse(b.created_at));
         Ok(sessions.into_iter().next())
     }
 

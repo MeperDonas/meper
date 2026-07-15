@@ -14,6 +14,12 @@ use crate::pty::session::PtyEvent;
 /// dropping its runtime releases all OS resources.
 pub struct SessionManager(HashMap<PaneId, PaneRuntime>);
 
+impl Default for SessionManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SessionManager {
     pub fn new() -> Self {
         Self(HashMap::new())
@@ -71,6 +77,16 @@ impl SessionManager {
     /// Number of active panes.
     pub fn len(&self) -> usize {
         self.0.len()
+    }
+
+    /// Whether there are no active panes.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Return all active pane IDs.
+    pub fn list_ids(&self) -> Vec<PaneId> {
+        self.0.keys().copied().collect()
     }
 
     /// Feed raw PTY output bytes through the terminal parser for a pane.

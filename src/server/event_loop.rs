@@ -88,13 +88,13 @@ impl EventLoop {
                 if s.quit_requested {
                     break;
                 }
-                s.prefix.as_ref().and_then(|p| {
+                s.prefix.as_ref().map(|p| {
                     let elapsed = p.start.elapsed();
                     let max = Duration::from_millis(s.config.prefix_timeout_ms);
                     if elapsed >= max {
-                        Some(Duration::ZERO)
+                        Duration::ZERO
                     } else {
-                        Some(max - elapsed)
+                        max - elapsed
                     }
                 })
             };
@@ -283,11 +283,10 @@ impl EventLoop {
                         .await;
                 } else if should_forward {
                     let mut s = state.write().await;
-                    if let Some(active_id) = s.active_pane() {
-                        if let Some(bytes) = key_to_bytes(&key) {
+                    if let Some(active_id) = s.active_pane()
+                        && let Some(bytes) = key_to_bytes(&key) {
                             let _ = s.sessions.forward_input(active_id, bytes);
                         }
-                    }
                 }
             }
             Event::Resize(cols, rows) => {
@@ -412,41 +411,37 @@ impl EventLoop {
             }
             Command::NavigateLeft => {
                 let mut s = state.write().await;
-                if let Some(current) = s.active_pane() {
-                    if let Some(next) =
+                if let Some(current) = s.active_pane()
+                    && let Some(next) =
                         s.pane_tree
                             .navigate(current, crate::core::pane_tree::Direction::Horizontal)
                     {
                         s.set_active_pane(next);
                     }
-                }
             }
             Command::NavigateRight => {
                 let mut s = state.write().await;
-                if let Some(current) = s.active_pane() {
-                    if let Some(next) = s.pane_tree.navigate_forward(current) {
+                if let Some(current) = s.active_pane()
+                    && let Some(next) = s.pane_tree.navigate_forward(current) {
                         s.set_active_pane(next);
                     }
-                }
             }
             Command::NavigateUp => {
                 let mut s = state.write().await;
-                if let Some(current) = s.active_pane() {
-                    if let Some(next) =
+                if let Some(current) = s.active_pane()
+                    && let Some(next) =
                         s.pane_tree
                             .navigate(current, crate::core::pane_tree::Direction::Vertical)
                     {
                         s.set_active_pane(next);
                     }
-                }
             }
             Command::NavigateDown => {
                 let mut s = state.write().await;
-                if let Some(current) = s.active_pane() {
-                    if let Some(next) = s.pane_tree.navigate_forward(current) {
+                if let Some(current) = s.active_pane()
+                    && let Some(next) = s.pane_tree.navigate_forward(current) {
                         s.set_active_pane(next);
                     }
-                }
             }
             Command::ToggleSidebar => {
                 let mut s = state.write().await;
@@ -494,11 +489,10 @@ impl EventLoop {
 
                 let mut s = state.write().await;
                 s.append_output(pane_id, &data);
-                if let Some(screen_text) = s.sessions.process_pty_output(pane_id, &data) {
-                    if let Some(pane) = s.pane_mut(pane_id) {
+                if let Some(screen_text) = s.sessions.process_pty_output(pane_id, &data)
+                    && let Some(pane) = s.pane_mut(pane_id) {
                         pane.terminal_screen = screen_text;
                     }
-                }
             }
             PtyEvent::Error(msg) => {
                 let mut s = state.write().await;
