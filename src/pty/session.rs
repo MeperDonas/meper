@@ -80,7 +80,14 @@ impl PtySession {
 
         // Spawn the child process via the slave. Its stdio is connected
         // to the ConPTY pseudo console through the master/slave pair.
-        let cmd = CommandBuilder::new(shell);
+        // Split the shell string into program + args for CommandBuilder.
+        // e.g. "cmd.exe /c echo hello" → program="cmd.exe", args=["/c","echo","hello"]
+        let mut parts = shell.split_whitespace();
+        let program = parts.next().unwrap_or(shell);
+        let mut cmd = CommandBuilder::new(program);
+        for arg in parts {
+            cmd.arg(arg);
+        }
         let mut child = slave
             .spawn_command(cmd)
             .map_err(|e| PtyError::Spawn(e.to_string()))?;

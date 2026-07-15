@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn timeout_clears_prefix() {
-        let mut prefix = Some(PrefixState {
+        let prefix = Some(PrefixState {
             start: Instant::now() - Duration::from_secs(2),
             sequence: vec![ctrl_a()],
         });

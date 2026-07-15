@@ -26,3 +26,57 @@ impl Widget for StatusBar {
         Line::styled(text, style).render(area, buf);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::buffer::Buffer;
+    use ratatui::layout::Rect;
+
+    #[test]
+    fn renders_branding_in_normal_mode() {
+        let area = Rect::new(0, 0, 20, 1);
+        let mut buf = Buffer::empty(area);
+
+        StatusBar {
+            prefix_active: false,
+        }
+        .render(area, &mut buf);
+
+        // Collect rendered text from the buffer.
+        let rendered: String = (0..area.width)
+            .map(|x| buf.cell((x, 0)).map(|c| c.symbol()).unwrap_or(" "))
+            .collect::<Vec<_>>()
+            .join("");
+
+        assert!(
+            rendered.contains("meper"),
+            "status bar should contain 'meper', got: '{rendered}'"
+        );
+        assert!(
+            rendered.contains("Ctrl+a"),
+            "status bar should show Ctrl+a hint, got: '{rendered}'"
+        );
+    }
+
+    #[test]
+    fn renders_prefix_mode() {
+        let area = Rect::new(0, 0, 20, 1);
+        let mut buf = Buffer::empty(area);
+
+        StatusBar {
+            prefix_active: true,
+        }
+        .render(area, &mut buf);
+
+        let rendered: String = (0..area.width)
+            .map(|x| buf.cell((x, 0)).map(|c| c.symbol()).unwrap_or(" "))
+            .collect::<Vec<_>>()
+            .join("");
+
+        assert!(
+            rendered.contains("PREFIX"),
+            "status bar should show PREFIX indicator, got: '{rendered}'"
+        );
+    }
+}
