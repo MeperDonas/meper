@@ -2,6 +2,7 @@ use crate::core::event::Command;
 use crate::core::keybinding::DispatchResult;
 use crate::core::state::AppState;
 use crate::pty::session::PtyEvent;
+use anyhow::Context;
 use crossterm::event::{Event, KeyEventKind, KeyModifiers};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -44,11 +45,11 @@ impl EventLoop {
             let id = s
                 .sessions
                 .spawn_inner(&shell)
-                .expect("failed to spawn initial session");
+                .context("failed to spawn initial session")?;
             s.active_session = Some(id);
             s.sessions
                 .take_event_rx(id)
-                .expect("missing event receiver for initial session")
+                .context("missing event receiver for initial session")?
         };
 
         // ---- main event loop ----------------------------------------------
