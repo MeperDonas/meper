@@ -222,21 +222,24 @@ impl EventLoop {
                                 let mut s = state.write().await;
                                 s.palette_open = false;
                                 s.palette_query.clear();
+                                s.palette_selected = 0;
                             }
                             crossterm::event::KeyCode::Enter => {
                                 let mut s = state.write().await;
                                 let query = s.palette_query.clone();
+                                let selected = s.palette_selected;
                                 let registry =
                                     crate::ui::command_palette::ActionRegistry::with_defaults();
                                 let results = crate::ui::command_palette::FuzzyMatcher::filter(
                                     &query,
                                     registry.all(),
-                                    1,
+                                    selected + 1,
                                 );
-                                if let Some(top) = results.first() {
-                                    let cmd = top.action.command.clone();
+                                if let Some(result) = results.get(selected) {
+                                    let cmd = result.action.command.clone();
                                     s.palette_open = false;
                                     s.palette_query.clear();
+                                    s.palette_selected = 0;
                                     drop(s);
                                     Self::execute_command(
                                         cmd,
@@ -249,17 +252,34 @@ impl EventLoop {
                                 } else {
                                     s.palette_open = false;
                                     s.palette_query.clear();
+                                    s.palette_selected = 0;
                                 }
+                            }
+                            crossterm::event::KeyCode::Up => {
+                                let mut s = state.write().await;
+                                s.palette_selected = s.palette_selected.saturating_sub(1);
+                            }
+                            crossterm::event::KeyCode::Down => {
+                                let mut s = state.write().await;
+                                let query = s.palette_query.clone();
+                                let registry =
+                                    crate::ui::command_palette::ActionRegistry::with_defaults();
+                                let max = crate::ui::command_palette::FuzzyMatcher::filter(
+                                    &query, registry.all(), 50,
+                                ).len().saturating_sub(1);
+                                s.palette_selected = (s.palette_selected + 1).min(max);
                             }
                             crossterm::event::KeyCode::Backspace => {
                                 let mut s = state.write().await;
                                 s.palette_query.pop();
+                                s.palette_selected = 0;
                             }
                             crossterm::event::KeyCode::Char(c)
                                 if km == KeyModifiers::NONE || km == KeyModifiers::SHIFT =>
                             {
                                 let mut s = state.write().await;
                                 s.palette_query.push(c);
+                                s.palette_selected = 0;
                             }
                             _ => {}
                         }

@@ -31,6 +31,8 @@ pub struct AppState {
     pub palette_open: bool,
     /// Search query string for the command palette.
     pub palette_query: String,
+    /// Currently selected index in the palette results list.
+    pub palette_selected: usize,
     /// Set to true to signal the event loop to shut down.
     pub quit_requested: bool,
     /// Whether the client has lost connection to the server.
@@ -50,6 +52,7 @@ impl AppState {
             sidebar_visible: false,
             palette_open: false,
             palette_query: String::new(),
+            palette_selected: 0,
             quit_requested: false,
             disconnected: false,
         }

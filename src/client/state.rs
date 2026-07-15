@@ -27,6 +27,8 @@ pub struct ClientState {
     pub palette_open: bool,
     /// Search query for the command palette.
     pub palette_query: String,
+    /// Selected index in palette results.
+    pub palette_selected: usize,
     /// Whether the client is currently connected to the server.
     pub connected: bool,
 }
@@ -40,6 +42,7 @@ impl Default for ClientState {
             sidebar_visible: false,
             palette_open: false,
             palette_query: String::new(),
+            palette_selected: 0,
             connected: false,
         }
     }

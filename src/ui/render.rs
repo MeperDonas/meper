@@ -22,13 +22,13 @@ impl StatefulWidget for AppWidget {
         // Layer 0: background
         buf.set_style(area, Style::default().bg(Color::Black));
 
-        // Layout: status bar (1 row) + pane area (rest)
+        // Layout: pane area (rest) + status bar (1 row) at bottom
         let main = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Length(1), Constraint::Min(0)])
+            .constraints([Constraint::Min(0), Constraint::Length(1)])
             .split(area);
 
-        let pane_area = main[1];
+        let pane_area = main[0];
 
         // Disconnected overlay: full-screen message when server connection is lost.
         if state.disconnected {
@@ -64,7 +64,7 @@ impl StatefulWidget for AppWidget {
                 active_agent_state: AgentState::Unknown,
                 session_name: "meper",
             }
-            .render(main[0], buf);
+            .render(main[1], buf);
             return;
         }
 
@@ -77,7 +77,7 @@ impl StatefulWidget for AppWidget {
                 active_agent_state: AgentState::Unknown,
                 session_name: "meper",
             }
-            .render(main[0], buf);
+            .render(main[1], buf);
             return;
         }
 
@@ -92,7 +92,7 @@ impl StatefulWidget for AppWidget {
             }
         }
 
-        // Layer 2: status bar
+        // Layer 2: status bar at the bottom
         let pane_count = state.panes.len();
         let active_pane_data = state.active_pane_state();
         StatusBar {
@@ -104,14 +104,14 @@ impl StatefulWidget for AppWidget {
                 .unwrap_or(AgentState::Unknown),
             session_name: "meper",
         }
-        .render(main[0], buf);
+        .render(main[1], buf);
 
         // Layer 3: sidebar overlay (left 20%)
         if state.sidebar_visible {
             let sidebar_width = (area.width as f64 * 0.2).max(15.0) as u16;
             let sidebar_area = Rect {
                 x: area.x,
-                y: area.y + 1,
+                y: area.y,
                 width: sidebar_width,
                 height: area.height.saturating_sub(1),
             };
@@ -187,7 +187,7 @@ impl StatefulWidget for AppWidget {
                         width: popup_area.width.saturating_sub(2),
                         height: 1,
                     };
-                    let is_selected = i == 0;
+                    let is_selected = i == state.palette_selected;
                     let fg = if is_selected { Color::Cyan } else { Color::White };
                     let bg =
                         if is_selected { Color::Rgb(60, 60, 70) } else { Color::Rgb(40, 40, 40) };
