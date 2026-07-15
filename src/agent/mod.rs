@@ -4,6 +4,8 @@
 // because they are fundamental to the pane data model. Detection logic
 // lives here and publishes state changes back to the core event loop.
 
-// Modules populated in Phase 2C:
-// pub mod detector;
-// pub mod osc;
+pub mod detector;
+pub mod osc;
+
+pub use detector::{AgentDetector, DetectionChain};
+pub use osc::OscMetadata;

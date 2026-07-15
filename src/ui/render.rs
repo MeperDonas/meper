@@ -1,5 +1,6 @@
 use crate::core::pane_state::AgentState;
 use crate::core::state::AppState;
+use crate::ui::sidebar::Sidebar;
 use crate::ui::widgets::status_bar::StatusBar;
 use crate::ui::widgets::terminal_pane::TerminalPane;
 use ratatui::buffer::Buffer;
@@ -75,45 +76,11 @@ impl StatefulWidget for AppWidget {
                 height: area.height.saturating_sub(1),
             };
             Clear.render(sidebar_area, buf);
-            let sidebar_block = Block::default()
-                .borders(Borders::RIGHT)
-                .border_style(Style::default().fg(Color::DarkGray))
-                .style(Style::default().bg(Color::Rgb(30, 30, 30)));
-            sidebar_block.render(sidebar_area, buf);
-
-            let inner = {
-                let mut r = sidebar_area;
-                r.x += 1;
-                r.width = r.width.saturating_sub(2);
-                r.y += 1;
-                r.height = r.height.saturating_sub(2);
-                r
-            };
-            for (i, pane) in state.panes.iter().enumerate() {
-                if i as u16 >= inner.height {
-                    break;
-                }
-                let line_rect = Rect {
-                    x: inner.x,
-                    y: inner.y + i as u16,
-                    width: inner.width,
-                    height: 1,
-                };
-                let name = if pane.title.is_empty() {
-                    format!("pane {}", pane.id.0)
-                } else {
-                    pane.title.clone()
-                };
-                let is_active = active_id == Some(pane.id);
-                let style = if is_active {
-                    Style::default().fg(Color::Cyan)
-                } else {
-                    Style::default().fg(Color::Gray)
-                };
-                let text = format!(" {} {}", if is_active { "▶" } else { " " }, name);
-                Paragraph::new(ratatui::text::Text::styled(text, style))
-                    .render(line_rect, buf);
+            Sidebar {
+                panes: &state.panes,
+                active_pane: active_id,
             }
+            .render(sidebar_area, buf);
         }
 
         // Layer 4: command palette modal overlay (centered)

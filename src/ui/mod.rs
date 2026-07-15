@@ -3,4 +3,5 @@ pub use render::render_loop;
 
 pub mod error;
 pub mod render;
+pub mod sidebar;
 pub mod widgets;
