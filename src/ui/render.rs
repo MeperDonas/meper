@@ -23,23 +23,30 @@ impl StatefulWidget for AppWidget {
         // Layer 0: background
         buf.set_style(area, Style::default().bg(Color::Black));
 
-        // Layout: tab_bar (1 row) + pane area (rest) + status bar (1 row) at bottom
-        let main = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(1), Constraint::Min(0), Constraint::Length(1)])
+        // Layout: left sidebar (3 cols) + right: pane area + status bar (1 row bottom)
+        let sidebar_width = 3u16;
+        let hsplit = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Length(sidebar_width), Constraint::Min(0)])
             .split(area);
 
-        let tab_area = main[0];
-        let pane_area = main[1];
+        let sidebar_area = hsplit[0];
+        let right_area = hsplit[1];
 
-        // Render tab bar when there are workspaces.
-        if state.workspace_count() > 1 {
-            TabBar {
-                workspaces: &state.workspaces,
-                active_index: state.active_workspace,
-            }
-            .render(tab_area, buf);
+        // Right area split: pane area + status bar at bottom
+        let vsplit = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Min(0), Constraint::Length(1)])
+            .split(right_area);
+
+        let pane_area = vsplit[0];
+
+        // Render workspace sidebar (always visible).
+        TabBar {
+            workspaces: &state.workspaces,
+            active_index: state.active_workspace,
         }
+        .render(sidebar_area, buf);
 
         // Disconnected overlay: full-screen message when server connection is lost.
         if state.disconnected {
@@ -75,7 +82,7 @@ impl StatefulWidget for AppWidget {
                 active_agent_state: AgentState::Unknown,
                 session_name: "meper",
             }
-            .render(main[2], buf);
+            .render(vsplit[1], buf);
             return;
         }
 
@@ -88,7 +95,7 @@ impl StatefulWidget for AppWidget {
                 active_agent_state: AgentState::Unknown,
                 session_name: "meper",
             }
-            .render(main[2], buf);
+            .render(vsplit[1], buf);
             return;
         }
 
@@ -115,7 +122,7 @@ impl StatefulWidget for AppWidget {
                 .unwrap_or(AgentState::Unknown),
             session_name: "meper",
         }
-        .render(main[2], buf);
+        .render(vsplit[1], buf);
 
         // Layer 3: sidebar overlay (left 20%)
         if state.sidebar_visible {

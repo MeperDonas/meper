@@ -340,32 +340,46 @@ impl EventLoop {
                         let mx = mouse.column;
                         let my = mouse.row;
 
-                        // Tab bar click (y=0, only when multiple workspaces).
+                        // Sidebar click (x < 3 = workspace switcher).
                         {
                             let s = state.read().await;
-                            if my == 0 && s.workspace_count() > 1 {
-                                // Calculate which tab was clicked.
-                                let mut x = 0u16;
-                                for (i, ws) in s.workspaces.iter().enumerate() {
-                                    let tab_w =
-                                        ws.name.len() as u16 + 2; // padding
-                                    if mx >= x && mx < x + tab_w {
-                                        drop(s);
-                                        let mut s2 = state.write().await;
-                                        s2.active_workspace = i;
-                                        return;
-                                    }
-                                    x += tab_w;
+                            if mx < 3 {
+                                let idx = my.saturating_sub(1) as usize; // row 0 = header
+                                if idx < s.workspaces.len() {
+                                    drop(s);
+                                    let mut s2 = state.write().await;
+                                    s2.active_workspace = idx;
+                                    return;
                                 }
-                                // Click on fill area — ignore.
+                                // Check "+" new tab button (below separator).
+                                if my >= s.workspaces.len() as u16 + 2 && my < s.workspaces.len() as u16 + 4 {
+                                    drop(s);
+                                    // Trigger new tab via command handler.
+                                    // We can't easily call execute_command here,
+                                    // so spawn a task to do it.
+                                    let st = state.clone();
+                                    let rt = render_tx.clone();
+                                    let mt = merged_pty_tx.clone();
+                                    let bt = broadcast_tx.clone();
+                                    tokio::spawn(async move {
+                                        Self::execute_command(
+                                            Command::NewTab,
+                                            &st,
+                                            &rt,
+                                            &mt,
+                                            &bt,
+                                        ).await;
+                                    });
+                                    return;
+                                }
                                 return;
                             }
                         }
 
-                        // Pane area click (y >= 1, y < rows - 1).
-                        if my >= 1 && my < rows.saturating_sub(1) {
+                        // Pane area click (x >= 3, y < rows - 1, ignoring status bar).
+                        if mx >= 3 && my < rows.saturating_sub(1) {
                             let pane_area = ratatui::layout::Rect::new(
-                                0, 1, cols, rows.saturating_sub(2),
+                                3, 0, cols.saturating_sub(3), rows.saturating_sub(1),
                             );
                             let s = state.read().await;
                             let rects =
@@ -392,7 +406,7 @@ impl EventLoop {
                         let (cols, rows) = (term_size.0, term_size.1);
                         if my >= 1 && my < rows.saturating_sub(1) {
                             let pane_area = ratatui::layout::Rect::new(
-                                0, 1, cols, rows.saturating_sub(2),
+                                3, 0, cols.saturating_sub(3), rows.saturating_sub(1),
                             );
                             // First, check if near a pane border (±2px) for resize.
                             let s = state.read().await;

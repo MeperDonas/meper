@@ -1,3 +1,8 @@
+//! Vertical workspace sidebar — Herdr-style workspace switcher.
+//!
+//! Renders workspace icons/names in a narrow vertical column on the left
+//! side of the screen. Active workspace gets accent highlight.
+
 use crate::core::workspace::Workspace;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -5,127 +10,91 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Span;
 use ratatui::widgets::Widget;
 
-/// Enhanced TabBar widget — renders tab names with visual polish.
+/// Vertical sidebar showing workspace tabs with icons.
 ///
-/// - Active tab: accent color background + bold text.
-/// - Inactive tabs: dim text.
-/// - Separator between tabs: "│".
-/// - "+" button at the end (visual only).
+/// Each workspace gets one row: an icon character + optional label.
+/// Active workspace has accent background. A "+" button at the bottom
+/// allows creating new workspaces.
 pub struct TabBar<'a> {
-    /// All workspace tabs to display.
     pub workspaces: &'a [Workspace],
-    /// Index of the currently active workspace.
     pub active_index: usize,
 }
 
 impl Widget for TabBar<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        if area.width == 0 || area.height == 0 {
+        if area.width < 3 || area.height == 0 {
             return;
         }
 
-        let active_bg = Color::Rgb(60, 60, 80);
-        let inactive_bg = Color::Rgb(26, 27, 38);
-        let active_fg = Color::Rgb(26, 27, 38);
-        let inactive_fg = Color::Gray;
-        let separator_fg = Color::Rgb(59, 66, 97);
-        let bar_bg = Color::Rgb(22, 22, 30);
+        let bg = Color::Rgb(22, 22, 30); // #16161e
+        let active_bg = Color::Rgb(122, 162, 247); // #7aa2f7
+        let inactive_fg = Color::Rgb(100, 100, 120);
+        let active_fg = Color::Rgb(22, 22, 30);
+        let separator = Color::Rgb(40, 40, 55);
 
-        let mut x = area.x;
+        // Fill entire column background.
+        for row in 0..area.height {
+            buf.set_span(area.x, area.y + row, &Span::styled("  ", Style::default().bg(bg)), 2);
+            if area.width > 2 {
+                buf.set_span(
+                    area.x + 2,
+                    area.y + row,
+                    &Span::styled(" ", Style::default().bg(bg)),
+                    (area.width.saturating_sub(2)) as u16,
+                );
+            }
+        }
+
+        let mut y = area.y;
 
         for (i, ws) in self.workspaces.iter().enumerate() {
-            // Separator before each tab (except first).
-            if i > 0 {
-                for dy in 0..area.height {
-                    buf.set_span(
-                        x,
-                        area.y + dy,
-                        &Span::styled("\u{2502}", Style::default().fg(separator_fg).bg(bar_bg)),
-                        1,
-                    );
-                }
-                x += 1;
-            }
-
-            let is_active = i == self.active_index;
-            let fg = if is_active { active_fg } else { inactive_fg };
-            let bg = if is_active { active_bg } else { inactive_bg };
-
-            let label = ws.name.clone();
-            let tab_width = label.len().saturating_add(2);
-
-            // Stop if we run out of horizontal space.
-            if x + tab_width as u16 > area.x + area.width {
+            if y >= area.y + area.height {
                 break;
             }
+            let is_active = i == self.active_index;
+            let row_bg = if is_active { active_bg } else { bg };
+            let row_fg = if is_active { active_fg } else { inactive_fg };
+            let style = Style::default().fg(row_fg).bg(row_bg);
 
-            // Left padding.
-            for dy in 0..area.height {
-                buf.set_span(x, area.y + dy, &Span::styled(" ", Style::default().bg(bg)), 1);
-            }
-            x += 1;
+            // Render icon (first char of name) + vertical bar indicator for active.
+            let icon = ws.name.chars().next().unwrap_or('?').to_uppercase().next().unwrap_or('?');
+            let indicator = if is_active { "▐" } else { " " };
 
-            // Tab label.
-            let label_style = Style::default().fg(fg).bg(bg);
-            let mut char_x = x;
-            for ch in label.chars() {
-                if char_x >= area.x + area.width {
-                    break;
-                }
-                for dy in 0..area.height {
-                    buf.set_string(char_x, area.y + dy, ch.to_string(), label_style);
-                }
-                char_x += 1;
-            }
-            x = char_x;
+            let line = format!("{}{}", indicator, icon);
+            buf.set_string(area.x, y, &line, style);
+            buf.set_span(area.x + 2, y, &Span::styled(" ", Style::default().bg(row_bg)), 1);
 
-            // Right padding.
-            for dy in 0..area.height {
-                buf.set_span(x, area.y + dy, &Span::styled(" ", Style::default().bg(bg)), 1);
+            // Full workspace name in a wider column (if space allows).
+            if area.width >= 10 {
+                let name = if ws.name.len() > area.width.saturating_sub(4) as usize {
+                    &ws.name[..area.width.saturating_sub(4) as usize]
+                } else {
+                    &ws.name
+                };
+                buf.set_string(area.x + 3, y, name, style);
             }
-            x += 1;
+
+            y += 1;
         }
 
-        // "+" new tab button at the end (visual only).
-        let plus_width = 3u16;
-        if x + plus_width <= area.x + area.width {
-            let plus_style =
-                Style::default().fg(Color::Gray).bg(Color::Rgb(30, 30, 40));
-            for dy in 0..area.height {
+        // Separator line.
+        if y < area.y + area.height {
+            for x in 0..area.width {
                 buf.set_span(
-                    x,
-                    area.y + dy,
-                    &Span::styled(" ", Style::default().bg(Color::Rgb(30, 30, 40))),
+                    area.x + x,
+                    y,
+                    &Span::styled("\u{2500}", Style::default().fg(separator).bg(bg)),
                     1,
                 );
             }
-            x += 1;
-            for dy in 0..area.height {
-                buf.set_string(x, area.y + dy, "+", plus_style);
-            }
-            x += 1;
-            for dy in 0..area.height {
-                buf.set_span(
-                    x,
-                    area.y + dy,
-                    &Span::styled(" ", Style::default().bg(Color::Rgb(30, 30, 40))),
-                    1,
-                );
-            }
-            x += 1;
+            y += 1;
         }
 
-        // Fill remaining space with bar background.
-        while x < area.x + area.width {
-            for dy in 0..area.height {
-                buf.set_span(
-                    x,
-                    area.y + dy,
-                    &Span::styled(" ", Style::default().bg(bar_bg)),
-                    1,
-                );
-            }
-            x += 1;
+        // "+" new tab button.
+        if y < area.y + area.height {
+            let plus_style = Style::default().fg(Color::Gray).bg(bg);
+            buf.set_string(area.x + 1, y, "+", plus_style);
+            buf.set_string(area.x + 2, y, "New", plus_style);
         }
     }
 }
