@@ -17,8 +17,13 @@ impl SessionManager {
     /// Spawn a new PTY session running the configured shell.
     /// Returns the session ID on success.
     pub fn spawn(&mut self, config: &MeperConfig) -> Result<SessionId, CoreError> {
-        let handle = PtySession::spawn(&config.shell)
-            .map_err(|_| CoreError::InvalidCommand)?;
+        self.spawn_inner(&config.shell)
+    }
+
+    /// Spawn a session with an explicit shell string (to resolve borrow conflicts).
+    pub fn spawn_inner(&mut self, shell: &str) -> Result<SessionId, CoreError> {
+        let handle =
+            PtySession::spawn(shell).map_err(|_| CoreError::InvalidCommand)?;
         let id = handle.id;
         self.0.insert(id, handle);
         Ok(id)

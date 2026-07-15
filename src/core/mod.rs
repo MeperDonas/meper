@@ -6,6 +6,7 @@ pub use state::AppState;
 
 pub mod error;
 pub mod event;
+pub mod event_loop;
 pub mod keybinding;
 pub mod session_manager;
 pub mod state;

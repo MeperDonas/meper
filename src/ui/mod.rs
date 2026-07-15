@@ -1,1 +1,6 @@
-// UI layer: ratatui rendering, themes, animations, component tree
+pub use error::UiError;
+pub use render::render_loop;
+
+pub mod error;
+pub mod render;
+pub mod widgets;
