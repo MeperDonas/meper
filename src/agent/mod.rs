@@ -7,5 +7,5 @@
 pub mod detector;
 pub mod osc;
 
-pub use detector::{AgentDetector, DetectionChain};
+pub use detector::{AgentDetector, ConfidenceTracker, DetectionChain};
 pub use osc::OscMetadata;

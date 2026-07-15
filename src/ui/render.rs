@@ -147,7 +147,7 @@ impl StatefulWidget for AppWidget {
                 .style(Style::default().bg(Color::Rgb(40, 40, 40)));
             block.render(popup_area, buf);
 
-            // Search bar.
+            // Search bar with magnifying glass icon.
             let search_area = Rect {
                 x: popup_area.x + 1,
                 y: popup_area.y + 1,
@@ -155,9 +155,9 @@ impl StatefulWidget for AppWidget {
                 height: 1,
             };
             let search_text = if state.palette_query.is_empty() {
-                "Type to search...".to_string()
+                "\u{1F50D} Type to search...".to_string()
             } else {
-                format!("> {}", state.palette_query)
+                format!("\u{1F50D} {}", state.palette_query)
             };
             Paragraph::new(ratatui::text::Text::styled(
                 search_text,
@@ -212,6 +212,23 @@ impl StatefulWidget for AppWidget {
                     let line = ratatui::text::Line::styled(text, Style::default().fg(fg).bg(bg));
                     line.render(row_area, buf);
                 }
+            }
+
+            // Keyboard hints at the bottom of the palette.
+            let hint_y = popup_area.y + popup_area.height.saturating_sub(1);
+            if hint_y > popup_area.y {
+                let hint_area = Rect {
+                    x: popup_area.x + 1,
+                    y: hint_y,
+                    width: popup_area.width.saturating_sub(2),
+                    height: 1,
+                };
+                let hints = "Enter: execute  Esc: close  \u{2191}\u{2193}: navigate";
+                Paragraph::new(ratatui::text::Text::styled(
+                    hints,
+                    Style::default().fg(Color::DarkGray),
+                ))
+                .render(hint_area, buf);
             }
         }
     }

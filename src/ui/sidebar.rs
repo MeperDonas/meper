@@ -7,6 +7,10 @@ use ratatui::widgets::{Block, Borders, Widget};
 
 /// Renders the sidebar overlay showing agent status per pane.
 ///
+/// Traffic-light design: each pane gets a colored dot (Green=Idle,
+/// Yellow=Working, Red=Error, Gray=Unknown) followed by the agent
+/// icon and pane title. The active pane has a ">" indicator.
+///
 /// Occupies the left 20% of the terminal when toggled.
 pub struct Sidebar<'a> {
     /// All pane states to display.
@@ -17,16 +21,17 @@ pub struct Sidebar<'a> {
 
 impl<'a> Widget for Sidebar<'a> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        // Sidebar background
+        let sidebar_bg = Color::Rgb(22, 22, 30);
+        let border_fg = Color::Rgb(59, 66, 97);
+
         let block = Block::default()
             .borders(Borders::RIGHT)
-            .border_style(Style::default().fg(Color::DarkGray))
-            .style(Style::default().bg(Color::Rgb(30, 30, 30)))
+            .border_style(Style::default().fg(border_fg))
+            .style(Style::default().bg(sidebar_bg))
             .title(" Panes ");
         let inner = block.inner(area);
         block.render(area, buf);
 
-        // If no content area (tiny terminal), bail.
         if inner.width == 0 || inner.height == 0 {
             return;
         }
@@ -36,56 +41,71 @@ impl<'a> Widget for Sidebar<'a> {
         for (i, pane) in self.panes.iter().enumerate().take(max_items) {
             let y = inner.y + i as u16;
 
-            // Highlight active pane
             let is_active = self.active_pane == Some(pane.id);
-            let bg = if is_active { Color::Rgb(50, 50, 60) } else { Color::Rgb(30, 30, 30) };
+            let row_bg = if is_active { Color::Rgb(50, 50, 60) } else { sidebar_bg };
 
-            // Agent icon
+            // Active indicator arrow.
+            let pointer = if is_active { ">" } else { " " };
+
+            // Traffic-light dot color.
+            let dot_color = state_dot_color(pane.agent_state);
+            let dot = "\u{25CF} "; // ●
+
+            // Agent icon.
             let icon = agent_icon(pane.agent, pane.agent_state);
-            let icon_span = Span::styled(icon, Style::default().fg(agent_color(pane.agent_state)));
 
-            // Pane name (truncated to fit)
+            // Pane name (truncated).
             let name = if pane.title.is_empty() {
                 format!("pane {}", pane.id.0)
             } else {
                 pane.title.clone()
             };
 
-            let max_name_width = inner.width.saturating_sub(6) as usize;
+            let prefix_len = 5usize; // "> ● X "
+            let max_name_width = inner.width.saturating_sub(prefix_len as u16) as usize;
             let name_display = if name.len() > max_name_width {
-                format!("{}…", &name[..max_name_width.saturating_sub(1)])
+                format!("{}...", &name[..max_name_width.saturating_sub(3)])
             } else {
                 name
             };
 
-            // Active indicator
-            let pointer = if is_active { "▶ " } else { "  " };
-
-            let mut spans = vec![
+            let spans = vec![
                 Span::styled(
                     pointer,
                     Style::default().fg(if is_active { Color::Cyan } else { Color::DarkGray }),
                 ),
-                Span::styled(icon_span.content.to_string(), icon_span.style),
-                Span::styled(" ", Style::default()),
+                Span::styled(" ", Style::default().bg(row_bg)),
+                Span::styled(dot, Style::default().fg(dot_color).bg(row_bg)),
+                Span::styled(
+                    icon,
+                    Style::default()
+                        .fg(agent_color(pane.agent_state))
+                        .bg(row_bg),
+                ),
+                Span::styled(" ", Style::default().bg(row_bg)),
                 Span::styled(
                     name_display,
-                    Style::default().fg(if is_active { Color::White } else { Color::Gray }),
+                    Style::default()
+                        .fg(if is_active { Color::White } else { Color::Gray })
+                        .bg(row_bg),
                 ),
             ];
 
-            // Fill the rest of the line with background
-            let line_len: usize = spans.iter().map(|s| s.content.len()).sum();
-            if line_len < inner.width as usize {
-                spans.push(Span::styled(
-                    " ".repeat(inner.width as usize - line_len),
-                    Style::default().bg(bg),
-                ));
-            }
-
-            let line = Line::from(spans).style(Style::default().bg(bg));
+            let line = Line::from(spans).style(Style::default().bg(row_bg));
             line.render(Rect { x: inner.x, y, width: inner.width, height: 1 }, buf);
         }
+    }
+}
+
+// ---- traffic-light dot colors ----------------------------------------------
+
+fn state_dot_color(state: AgentState) -> Color {
+    match state {
+        AgentState::Idle => Color::Rgb(158, 206, 106),   // green
+        AgentState::Working => Color::Rgb(224, 175, 104), // yellow
+        AgentState::Blocked => Color::Rgb(224, 175, 104), // yellow
+        AgentState::Error => Color::Rgb(247, 118, 142),   // red
+        AgentState::Unknown => Color::Gray,
     }
 }
 
@@ -149,7 +169,6 @@ mod tests {
         let mut buf = Buffer::empty(area);
         sidebar.render(area, &mut buf);
 
-        // Collect rendered content.
         let mut rendered = String::new();
         for y in 0..area.height {
             for x in 0..area.width {

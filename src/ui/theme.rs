@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 /// Theme configuration for the meper UI.
 ///
 /// Colors are hex strings in `#RRGGBB` format. All fields have sensible
-/// defaults (Gruvbox-inspired dark theme with purple accent).
+/// defaults (Tokyo Night dark palette).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Theme {
     /// Color palette.
@@ -15,36 +15,48 @@ pub struct Theme {
     pub typography: Typography,
 }
 
-/// Accent color palette with semantic colors.
+/// Accent color palette with semantic colors — Tokyo Night theme.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThemePalette {
-    /// Background color (default: dark gray #1e1e2e).
+    /// Background color (default: Tokyo Night #1a1b26).
     #[serde(default = "default_bg")]
     pub bg: String,
-    /// Foreground / text color (default: light gray #cdd6f4).
+    /// Foreground / text color (default: #c0caf5).
     #[serde(default = "default_fg")]
     pub fg: String,
-    /// Primary accent (default: purple #cba6f7).
+    /// Primary accent (default: #7aa2f7).
     #[serde(default = "default_primary")]
     pub accent_primary: String,
-    /// Secondary accent (default: blue #89b4fa).
+    /// Secondary accent (default: #bb9af7).
     #[serde(default = "default_secondary")]
     pub accent_secondary: String,
-    /// Error indicator (default: red #f38ba8).
+    /// Error indicator (default: #f7768e).
     #[serde(default = "default_error")]
     pub error: String,
-    /// Warning indicator (default: yellow #f9e2af).
+    /// Warning indicator (default: #e0af68).
     #[serde(default = "default_warning")]
     pub warning: String,
-    /// Success indicator (default: green #a6e3a1).
+    /// Success indicator (default: #9ece6a).
     #[serde(default = "default_success")]
     pub success: String,
-    /// Pane border color (default: dim gray #45475a).
+    /// Pane border color (default: #3b4261).
     #[serde(default = "default_border")]
     pub border: String,
-    /// Focused pane border (default: cyan #89dceb).
+    /// Focused pane border (default: #7aa2f7).
     #[serde(default = "default_border_focused")]
     pub border_focused: String,
+    /// Active tab background (default: #7aa2f7).
+    #[serde(default = "default_tab_active_bg")]
+    pub tab_active_bg: String,
+    /// Inactive tab background (default: #1a1b26).
+    #[serde(default = "default_tab_inactive_bg")]
+    pub tab_inactive_bg: String,
+    /// Status bar background (default: #16161e).
+    #[serde(default = "default_status_bar_bg")]
+    pub status_bar_bg: String,
+    /// Sidebar background (default: #16161e).
+    #[serde(default = "default_sidebar_bg")]
+    pub sidebar_bg: String,
 }
 
 /// Typography settings.
@@ -55,33 +67,45 @@ pub struct Typography {
     pub titles_bold: bool,
 }
 
-// Default values for serde.
+// Default values for serde — Tokyo Night palette.
 fn default_bg() -> String {
-    "#1e1e2e".into()
+    "#1a1b26".into()
 }
 fn default_fg() -> String {
-    "#cdd6f4".into()
+    "#c0caf5".into()
 }
 fn default_primary() -> String {
-    "#cba6f7".into()
+    "#7aa2f7".into()
 }
 fn default_secondary() -> String {
-    "#89b4fa".into()
+    "#bb9af7".into()
 }
 fn default_error() -> String {
-    "#f38ba8".into()
+    "#f7768e".into()
 }
 fn default_warning() -> String {
-    "#f9e2af".into()
+    "#e0af68".into()
 }
 fn default_success() -> String {
-    "#a6e3a1".into()
+    "#9ece6a".into()
 }
 fn default_border() -> String {
-    "#45475a".into()
+    "#3b4261".into()
 }
 fn default_border_focused() -> String {
-    "#89dceb".into()
+    "#7aa2f7".into()
+}
+fn default_tab_active_bg() -> String {
+    "#7aa2f7".into()
+}
+fn default_tab_inactive_bg() -> String {
+    "#1a1b26".into()
+}
+fn default_status_bar_bg() -> String {
+    "#16161e".into()
+}
+fn default_sidebar_bg() -> String {
+    "#16161e".into()
 }
 fn default_true() -> bool {
     true
@@ -99,6 +123,10 @@ impl Default for ThemePalette {
             success: default_success(),
             border: default_border(),
             border_focused: default_border_focused(),
+            tab_active_bg: default_tab_active_bg(),
+            tab_inactive_bg: default_tab_inactive_bg(),
+            status_bar_bg: default_status_bar_bg(),
+            sidebar_bg: default_sidebar_bg(),
         }
     }
 }
@@ -110,7 +138,7 @@ impl Default for Typography {
 }
 
 impl Theme {
-    /// Create a new theme with all defaults (Gruvbox-inspired dark).
+    /// Create a new theme with all defaults (Tokyo Night dark).
     pub fn new() -> Self {
         Self::default()
     }
@@ -128,7 +156,7 @@ impl Theme {
     }
 
     /// Convenience: parse a palette color with fallback to gray.
-    fn color(hex: &str) -> Color {
+    pub fn color(hex: &str) -> Color {
         Self::parse_hex(hex).unwrap_or(Color::Gray)
     }
 
@@ -142,8 +170,8 @@ impl Theme {
     /// Style for the status bar.
     pub fn status_style(&self) -> Style {
         Style::default()
-            .bg(Self::color(&self.palette.accent_secondary))
-            .fg(Self::color(&self.palette.bg))
+            .bg(Self::color(&self.palette.status_bar_bg))
+            .fg(Self::color(&self.palette.fg))
     }
 
     /// Style for the focused pane border.
@@ -180,6 +208,25 @@ impl Theme {
     pub fn modal_bg_style(&self) -> Style {
         Style::default().bg(Color::Rgb(40, 40, 50))
     }
+
+    /// Active tab background style.
+    pub fn tab_active_style(&self) -> Style {
+        Style::default()
+            .bg(Self::color(&self.palette.tab_active_bg))
+            .fg(Self::color(&self.palette.bg))
+    }
+
+    /// Inactive tab style.
+    pub fn tab_inactive_style(&self) -> Style {
+        Style::default()
+            .bg(Self::color(&self.palette.tab_inactive_bg))
+            .fg(Self::color(&self.palette.fg))
+    }
+
+    /// Sidebar background style.
+    pub fn sidebar_style(&self) -> Style {
+        Style::default().bg(Self::color(&self.palette.sidebar_bg))
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -194,7 +241,7 @@ mod tests {
     fn parse_valid_hex() {
         assert_eq!(Theme::parse_hex("#ff0000"), Some(Color::Rgb(255, 0, 0)));
         assert_eq!(Theme::parse_hex("#00ff00"), Some(Color::Rgb(0, 255, 0)));
-        assert_eq!(Theme::parse_hex("#1e1e2e"), Some(Color::Rgb(30, 30, 46)));
+        assert_eq!(Theme::parse_hex("#1a1b26"), Some(Color::Rgb(26, 27, 38)));
     }
 
     #[test]

@@ -24,6 +24,8 @@ use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
+use crossterm::event::EnableMouseCapture;
+use crossterm::event::DisableMouseCapture;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use std::sync::Arc;
@@ -51,7 +53,7 @@ pub async fn run_embedded() -> anyhow::Result<()> {
     // ---- Terminal setup ---------------------------------------------------
     enable_raw_mode()?;
     let mut stdout = std::io::stdout();
-    execute!(stdout, EnterAlternateScreen)?;
+    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
     let backend = CrosstermBackend::new(stdout);
     let terminal = Terminal::new(backend)?;
 
@@ -79,7 +81,7 @@ pub async fn run_embedded() -> anyhow::Result<()> {
 
     // ---- Terminal cleanup -------------------------------------------------
     disable_raw_mode()?;
-    execute!(std::io::stdout(), LeaveAlternateScreen)?;
+    execute!(std::io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
 
     Ok(())
 }

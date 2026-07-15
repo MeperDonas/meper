@@ -175,6 +175,11 @@ fn parse_agent(s: &str) -> crate::core::pane_state::Agent {
         "TestRunner" => crate::core::pane_state::Agent::TestRunner,
         "Git" => crate::core::pane_state::Agent::Git,
         "BuildTool" => crate::core::pane_state::Agent::BuildTool,
+        "Node" => crate::core::pane_state::Agent::Node,
+        "Python" => crate::core::pane_state::Agent::Python,
+        "Rust" => crate::core::pane_state::Agent::Rust,
+        "Docker" => crate::core::pane_state::Agent::Docker,
+        "Ssh" => crate::core::pane_state::Agent::Ssh,
         _ => crate::core::pane_state::Agent::Unknown,
     }
 }

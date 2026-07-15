@@ -17,7 +17,7 @@ use crate::core::state::AppState;
 use crate::pty::session::PtyEvent;
 use crate::server::rpc;
 use anyhow::Context;
-use crossterm::event::{Event, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyEventKind, KeyModifiers, MouseEventKind};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::RwLock;
@@ -306,6 +306,128 @@ impl EventLoop {
                     {
                         let _ = s.sessions.forward_input(active_id, bytes);
                     }
+                }
+            }
+            Event::Mouse(mouse) => {
+                match mouse.kind {
+                    MouseEventKind::Down(crossterm::event::MouseButton::Left) => {
+                        let term_size =
+                            crossterm::terminal::size().unwrap_or((80, 24));
+                        let (cols, rows) = (term_size.0, term_size.1);
+                        let mx = mouse.column;
+                        let my = mouse.row;
+
+                        // Tab bar click (y=0, only when multiple workspaces).
+                        {
+                            let s = state.read().await;
+                            if my == 0 && s.workspace_count() > 1 {
+                                // Calculate which tab was clicked.
+                                let mut x = 0u16;
+                                for (i, ws) in s.workspaces.iter().enumerate() {
+                                    let tab_w =
+                                        ws.name.len() as u16 + 2; // padding
+                                    if mx >= x && mx < x + tab_w {
+                                        drop(s);
+                                        let mut s2 = state.write().await;
+                                        s2.active_workspace = i;
+                                        return;
+                                    }
+                                    x += tab_w;
+                                }
+                                // Click on fill area — ignore.
+                                return;
+                            }
+                        }
+
+                        // Pane area click (y >= 1, y < rows - 1).
+                        if my >= 1 && my < rows.saturating_sub(1) {
+                            let pane_area = ratatui::layout::Rect::new(
+                                0, 1, cols, rows.saturating_sub(2),
+                            );
+                            let s = state.read().await;
+                            let rects =
+                                s.pane_tree().compute_layout(pane_area);
+                            for (pane_id, rect) in &rects {
+                                if mx >= rect.x
+                                    && mx < rect.x + rect.width
+                                    && my >= rect.y
+                                    && my < rect.y + rect.height
+                                {
+                                    drop(s);
+                                    let mut s2 = state.write().await;
+                                    s2.set_active_pane(*pane_id);
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    MouseEventKind::ScrollDown => {
+                        let mx = mouse.column;
+                        let my = mouse.row;
+                        let term_size =
+                            crossterm::terminal::size().unwrap_or((80, 24));
+                        let (cols, rows) = (term_size.0, term_size.1);
+                        if my >= 1 && my < rows.saturating_sub(1) {
+                            let pane_area = ratatui::layout::Rect::new(
+                                0, 1, cols, rows.saturating_sub(2),
+                            );
+                            let s = state.read().await;
+                            let rects =
+                                s.pane_tree().compute_layout(pane_area);
+                            for (pane_id, rect) in &rects {
+                                if mx >= rect.x
+                                    && mx < rect.x + rect.width
+                                    && my >= rect.y
+                                    && my < rect.y + rect.height
+                                {
+                                    drop(s);
+                                    let mut s2 = state.write().await;
+                                    if let Some(pane) =
+                                        s2.pane_mut(*pane_id)
+                                    {
+                                        pane.scroll_offset =
+                                            pane.scroll_offset
+                                                .saturating_add(1);
+                                    }
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    MouseEventKind::ScrollUp => {
+                        let mx = mouse.column;
+                        let my = mouse.row;
+                        let term_size =
+                            crossterm::terminal::size().unwrap_or((80, 24));
+                        let (cols, rows) = (term_size.0, term_size.1);
+                        if my >= 1 && my < rows.saturating_sub(1) {
+                            let pane_area = ratatui::layout::Rect::new(
+                                0, 1, cols, rows.saturating_sub(2),
+                            );
+                            let s = state.read().await;
+                            let rects =
+                                s.pane_tree().compute_layout(pane_area);
+                            for (pane_id, rect) in &rects {
+                                if mx >= rect.x
+                                    && mx < rect.x + rect.width
+                                    && my >= rect.y
+                                    && my < rect.y + rect.height
+                                {
+                                    drop(s);
+                                    let mut s2 = state.write().await;
+                                    if let Some(pane) =
+                                        s2.pane_mut(*pane_id)
+                                    {
+                                        pane.scroll_offset =
+                                            pane.scroll_offset
+                                                .saturating_sub(1);
+                                    }
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
             Event::Resize(cols, rows) => {

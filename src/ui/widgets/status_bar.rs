@@ -5,8 +5,11 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Line;
 use ratatui::widgets::Widget;
 
-/// Renders the bottom status bar showing session info, pane count,
-/// agent status, and prefix state.
+/// Renders the bottom status bar with segmented design.
+///
+/// Layout: " meper | 3 panes | ● Shell | Ctrl+a "
+/// Uses "|" (U+2502) as segment separator.
+/// Prefix mode: yellow background, black text.
 pub struct StatusBar {
     /// Whether the prefix key (Ctrl+a) is currently active.
     pub prefix_active: bool,
@@ -22,38 +25,58 @@ pub struct StatusBar {
 
 impl Widget for StatusBar {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let bg = if self.prefix_active { Color::Yellow } else { Color::DarkGray };
-        let fg = if self.prefix_active { Color::Black } else { Color::White };
+        let bg = if self.prefix_active { Color::Rgb(224, 175, 104) } else { Color::Rgb(22, 22, 30) };
+        let fg = if self.prefix_active { Color::Black } else { Color::Rgb(192, 202, 245) };
+        let sep = "\u{2502}"; // │
 
         let base_style = Style::default().fg(fg).bg(bg);
 
-        // Agent icon + state for the active pane.
+        // Agent dot from theme colors.
+        let dot_color = match self.active_agent_state {
+            AgentState::Idle => Color::Rgb(158, 206, 106),
+            AgentState::Working => Color::Rgb(224, 175, 104),
+            AgentState::Blocked => Color::Rgb(224, 175, 104),
+            AgentState::Error => Color::Rgb(247, 118, 142),
+            AgentState::Unknown => Color::Gray,
+        };
+
+        // Agent icon.
         let agent_str = match (&self.active_agent, self.active_agent_state) {
-            (Some(Agent::Shell), AgentState::Idle) => "$ ",
-            (Some(Agent::Shell), AgentState::Working) => "$ ...",
-            (Some(Agent::TestRunner), AgentState::Working) => "T ...",
-            (Some(Agent::TestRunner), AgentState::Blocked) => "T !",
-            (Some(Agent::TestRunner), AgentState::Error) => "T x",
-            (Some(Agent::Git), AgentState::Working) => "G ...",
-            (Some(Agent::BuildTool), AgentState::Working) => "B ...",
-            (Some(Agent::BuildTool), AgentState::Error) => "B x",
-            (Some(Agent::Node), AgentState::Working) => "N ...",
-            (Some(Agent::Node), AgentState::Error) => "N x",
-            (Some(Agent::Python), AgentState::Working) => "P ...",
-            (Some(Agent::Python), AgentState::Error) => "P x",
-            (Some(Agent::Rust), AgentState::Working) => "R ...",
-            (Some(Agent::Rust), AgentState::Error) => "R x",
-            (Some(Agent::Docker), AgentState::Working) => "D ...",
-            (Some(Agent::Ssh), AgentState::Working) => "S ...",
-            (Some(_), AgentState::Idle) => ".",
+            (Some(Agent::Shell), AgentState::Idle) => "$",
+            (Some(Agent::Shell), AgentState::Working) => "$",
+            (Some(Agent::TestRunner), _) => "T",
+            (Some(Agent::Git), _) => "G",
+            (Some(Agent::BuildTool), _) => "B",
+            (Some(Agent::Node), _) => "N",
+            (Some(Agent::Python), _) => "P",
+            (Some(Agent::Rust), _) => "R",
+            (Some(Agent::Docker), _) => "D",
+            (Some(Agent::Ssh), _) => "S",
             _ => "",
         };
 
-        let left = if self.prefix_active {
-            format!(" {} | PREFIX | {} panes {}", self.session_name, self.pane_count, agent_str)
+        let dot_segment = if self.active_agent.is_some()
+            && self.active_agent != Some(Agent::Unknown)
+        {
+            format!(" {sep} ● {agent_str} ")
         } else {
-            format!(" {} | Ctrl+a | {} panes {}", self.session_name, self.pane_count, agent_str)
+            String::new()
         };
+
+        let key_hint = if self.prefix_active {
+            "PREFIX".to_string()
+        } else {
+            "Ctrl+a".to_string()
+        };
+
+        let left = format!(
+            " {name} {sep} {count} panes{dot}{sep} {key} ",
+            name = self.session_name,
+            sep = sep,
+            count = self.pane_count,
+            dot = dot_segment,
+            key = key_hint,
+        );
 
         // Pad or truncate to fill the area width.
         let display = if left.len() > area.width as usize {
@@ -62,7 +85,27 @@ impl Widget for StatusBar {
             format!("{}{}", left, " ".repeat(area.width as usize - left.len()))
         };
 
-        Line::styled(display, base_style).render(area, buf);
+        // Render with base style, then overlay the dot with its color.
+        Line::styled(&display, base_style).render(area, buf);
+
+        // Overlay the agent dot with its traffic-light color.
+        if !dot_segment.is_empty() {
+            // Find the dot position in the rendered string.
+            if let Some(dot_pos) = display.find('\u{25CF}') {
+                let x = area.x + dot_pos as u16;
+                if x < area.x + area.width {
+                    for dy in 0..area.height {
+                        if let Some(cell) = buf.cell_mut((x, area.y + dy)) {
+                            cell.set_style(
+                                Style::default().fg(dot_color).bg(bg).add_modifier(
+                                    ratatui::style::Modifier::empty(),
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -74,7 +117,7 @@ mod tests {
 
     #[test]
     fn renders_branding_in_normal_mode() {
-        let area = Rect::new(0, 0, 30, 1);
+        let area = Rect::new(0, 0, 40, 1);
         let mut buf = Buffer::empty(area);
 
         StatusBar {
@@ -104,7 +147,7 @@ mod tests {
 
     #[test]
     fn renders_prefix_mode() {
-        let area = Rect::new(0, 0, 30, 1);
+        let area = Rect::new(0, 0, 40, 1);
         let mut buf = Buffer::empty(area);
 
         StatusBar {

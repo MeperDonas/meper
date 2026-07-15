@@ -113,6 +113,31 @@ impl ActionRegistry {
                     description: "Spawn a new pane with the default shell",
                     command: Command::NewSession,
                 },
+                // ── Workspace tabs ─────────────────────────────────
+                PaletteAction {
+                    category: ActionCategory::Session,
+                    label: "New Tab",
+                    description: "Create a new workspace tab",
+                    command: Command::NewTab,
+                },
+                PaletteAction {
+                    category: ActionCategory::Session,
+                    label: "Next Tab",
+                    description: "Switch to the next workspace tab",
+                    command: Command::NextTab,
+                },
+                PaletteAction {
+                    category: ActionCategory::Session,
+                    label: "Previous Tab",
+                    description: "Switch to the previous workspace tab",
+                    command: Command::PrevTab,
+                },
+                PaletteAction {
+                    category: ActionCategory::Session,
+                    label: "Close Tab",
+                    description: "Close the current workspace tab",
+                    command: Command::CloseTab,
+                },
                 // ── Agent ─────────────────────────────────────────
                 PaletteAction {
                     category: ActionCategory::Agent,
