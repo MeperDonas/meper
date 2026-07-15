@@ -50,6 +50,12 @@ pub struct PaneTree {
     active_pane: PaneId,
 }
 
+impl Default for PaneTree {
+    fn default() -> Self {
+        Self::new(PaneId(0))
+    }
+}
+
 impl PaneTree {
     /// Create a new tree with a single root leaf pane.
     pub fn new(root_pane_id: PaneId) -> Self {

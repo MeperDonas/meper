@@ -68,7 +68,7 @@ pub async fn run_embedded() -> anyhow::Result<()> {
     });
 
     // ---- Run event loop (blocks until quit) -------------------------------
-    if let Err(e) = EventLoop::run(state, render_tx).await {
+    if let Err(e) = EventLoop::run(state, render_tx, None).await {
         eprintln!("event loop error: {e}");
     }
 
