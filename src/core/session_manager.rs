@@ -72,4 +72,11 @@ impl SessionManager {
     pub fn len(&self) -> usize {
         self.0.len()
     }
+
+    /// Feed raw PTY output bytes through the terminal parser for a pane.
+    /// Returns the clean screen contents from the parser.
+    pub fn process_pty_output(&mut self, id: PaneId, data: &[u8]) -> Option<String> {
+        let runtime = self.0.get_mut(&id)?;
+        Some(runtime.process_output(data))
+    }
 }

@@ -4,7 +4,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use crate::pty::session::PtyEvent;
 
 /// Runtime resources owned by a single pane — PTY master, I/O channels,
-/// and background task handles.
+/// terminal emulator, and background task handles.
 ///
 /// When a pane is closed, dropping its [`PaneRuntime`] implicitly drops
 /// the PTY command sender and the child process will be cleaned up.
@@ -18,17 +18,30 @@ pub struct PaneRuntime {
     /// Dropping this handle cancels the detection task. `None` until
     /// the task is spawned (Phase 2C).
     pub detection_handle: Option<tokio::task::AbortHandle>,
+    /// ANSI/VT100 terminal emulator. Parses raw PTY output into a
+    /// clean screen grid with attributes.
+    pub terminal_parser: vt100::Parser,
 }
 
 impl PaneRuntime {
     /// Create a new runtime from an already-spawned PTY handle.
     /// `child_pid` should be populated when the platform API provides it.
     pub fn new(pty: PtyHandle, child_pid: Option<u32>) -> Self {
+        // Terminal parser: 80×24 initial size, 1000 lines of scrollback.
+        let parser = vt100::Parser::new(24, 80, 1000);
         Self {
             pty,
             child_pid,
             detection_handle: None,
+            terminal_parser: parser,
         }
+    }
+
+    /// Feed PTY output bytes into the terminal parser and return the
+    /// current screen contents as clean text.
+    pub fn process_output(&mut self, data: &[u8]) -> String {
+        self.terminal_parser.process(data);
+        self.terminal_parser.screen().contents()
     }
 
     /// Convenience: get the pane ID from the underlying PTY handle.

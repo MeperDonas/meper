@@ -4,8 +4,11 @@ use ratatui::style::{Color, Style};
 use ratatui::text::Text;
 use ratatui::widgets::{Block, Borders, Paragraph, Widget};
 
-/// Renders buffered PTY output from a [`PaneState`] as a scrollable paragraph
-/// with an optional focus indicator border.
+/// Renders ANSI-parsed terminal output from a [`PaneState`] as a scrollable
+/// paragraph with an optional focus indicator border.
+///
+/// Uses the pre-parsed `terminal_screen` field (populated by the vt100 parser
+/// in the event loop) instead of raw PTY bytes.
 pub struct TerminalPane<'a> {
     /// The pane state to render (borrowed, not owned).
     pub pane: &'a crate::core::pane_state::PaneState,
@@ -15,8 +18,13 @@ pub struct TerminalPane<'a> {
 
 impl<'a> Widget for TerminalPane<'a> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        // Convert raw bytes to a lossy UTF-8 string for display.
-        let text = String::from_utf8_lossy(&self.pane.scrollback);
+        // Use the ANSI-parsed screen text for clean rendering.
+        let text = if self.pane.terminal_screen.is_empty() {
+            // Fallback: raw scrollback if parser hasn't produced output yet.
+            String::from_utf8_lossy(&self.pane.scrollback).to_string()
+        } else {
+            self.pane.terminal_screen.clone()
+        };
 
         // Build lines from the text, keeping only the last N lines
         // that fit the terminal height (minus border).

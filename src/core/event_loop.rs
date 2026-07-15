@@ -440,17 +440,29 @@ impl EventLoop {
             PtyEvent::Output(data) => {
                 let mut s = state.lock().expect("poisoned mutex");
                 s.append_output(pane_id, &data);
+                // Feed bytes through the terminal parser for clean rendering.
+                if let Some(screen_text) = s.sessions.process_pty_output(pane_id, &data) {
+                    if let Some(pane) = s.pane_mut(pane_id) {
+                        pane.terminal_screen = screen_text;
+                    }
+                }
             }
             PtyEvent::Error(msg) => {
                 let mut s = state.lock().expect("poisoned mutex");
                 let err_bytes = format!("\r\n[PTY ERROR] {msg}\r\n").into_bytes();
                 s.append_output(pane_id, &err_bytes);
+                if let Some(pane) = s.pane_mut(pane_id) {
+                    pane.terminal_screen.push_str(&format!("\r\n[PTY ERROR] {msg}\r\n"));
+                }
             }
             PtyEvent::Exited(sid) => {
                 let mut s = state.lock().expect("poisoned mutex");
                 tracing::info!("session {sid} exited (pane {pane_id:?})");
                 let exit_msg = format!("\r\n[Session {sid} exited]\r\n").into_bytes();
                 s.append_output(pane_id, &exit_msg);
+                if let Some(pane) = s.pane_mut(pane_id) {
+                    pane.terminal_screen.push_str(&format!("\r\n[Session {sid} exited]\r\n"));
+                }
 
                 // If the exited session was the active one, switch to another
                 // pane or quit if it was the last one.

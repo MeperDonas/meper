@@ -61,8 +61,11 @@ pub struct PaneState {
     pub agent: Option<Agent>,
     /// Current runtime state of the agent.
     pub agent_state: AgentState,
-    /// Scrollback buffer of PTY output (lines of text).
+    /// Scrollback buffer of PTY output (raw bytes for agent detection).
     pub scrollback: Vec<u8>,
+    /// Clean ANSI-parsed screen text from the vt100 parser.
+    /// Updated on every PTY output event; used for rendering.
+    pub terminal_screen: String,
 }
 
 impl PaneState {
@@ -74,6 +77,7 @@ impl PaneState {
             agent: None,
             agent_state: AgentState::default(),
             scrollback: Vec::new(),
+            terminal_screen: String::new(),
         }
     }
 }
