@@ -4,13 +4,11 @@
 #[tokio::test]
 async fn spawn_cmd_echo_hello() {
     use meper::pty::session::{PtyCommand, PtyEvent, PtySession};
-    use tokio::time::{timeout, Duration};
+    use tokio::time::{Duration, timeout};
 
-    let mut handle = PtySession::spawn("cmd.exe /c echo hello")
-        .expect("failed to spawn PTY session");
-    let mut event_rx = handle
-        .take_event_rx()
-        .expect("missing event receiver");
+    let mut handle =
+        PtySession::spawn("cmd.exe /c echo hello").expect("failed to spawn PTY session");
+    let mut event_rx = handle.take_event_rx().expect("missing event receiver");
 
     let mut output_received = false;
     let mut exited = false;

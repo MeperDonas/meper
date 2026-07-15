@@ -38,11 +38,7 @@ impl<'a> Widget for Sidebar<'a> {
 
             // Highlight active pane
             let is_active = self.active_pane == Some(pane.id);
-            let bg = if is_active {
-                Color::Rgb(50, 50, 60)
-            } else {
-                Color::Rgb(30, 30, 30)
-            };
+            let bg = if is_active { Color::Rgb(50, 50, 60) } else { Color::Rgb(30, 30, 30) };
 
             // Agent icon
             let icon = agent_icon(pane.agent, pane.agent_state);
@@ -66,7 +62,10 @@ impl<'a> Widget for Sidebar<'a> {
             let pointer = if is_active { "▶ " } else { "  " };
 
             let mut spans = vec![
-                Span::styled(pointer, Style::default().fg(if is_active { Color::Cyan } else { Color::DarkGray })),
+                Span::styled(
+                    pointer,
+                    Style::default().fg(if is_active { Color::Cyan } else { Color::DarkGray }),
+                ),
                 Span::styled(icon_span.content.to_string(), icon_span.style),
                 Span::styled(" ", Style::default()),
                 Span::styled(
@@ -85,15 +84,7 @@ impl<'a> Widget for Sidebar<'a> {
             }
 
             let line = Line::from(spans).style(Style::default().bg(bg));
-            line.render(
-                Rect {
-                    x: inner.x,
-                    y,
-                    width: inner.width,
-                    height: 1,
-                },
-                buf,
-            );
+            line.render(Rect { x: inner.x, y, width: inner.width, height: 1 }, buf);
         }
     }
 }
@@ -138,14 +129,8 @@ mod tests {
 
     #[test]
     fn sidebar_renders_pane_names() {
-        let panes = vec![
-            PaneState::new(PaneId(0), "powershell"),
-            PaneState::new(PaneId(1), "cmd"),
-        ];
-        let sidebar = Sidebar {
-            panes: &panes,
-            active_pane: Some(PaneId(0)),
-        };
+        let panes = vec![PaneState::new(PaneId(0), "powershell"), PaneState::new(PaneId(1), "cmd")];
+        let sidebar = Sidebar { panes: &panes, active_pane: Some(PaneId(0)) };
 
         let area = Rect::new(0, 0, 20, 10);
         let mut buf = Buffer::empty(area);

@@ -9,8 +9,8 @@ use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, StatefulWidget, Widget};
 use std::sync::Arc;
-use tokio::sync::watch;
 use tokio::sync::RwLock;
+use tokio::sync::watch;
 
 /// Top-level ratatui widget that lays out panes, status bar, and overlays.
 pub struct AppWidget;
@@ -36,12 +36,7 @@ impl StatefulWidget for AppWidget {
             let center_h = 5u16.min(area.height);
             let x = (area.width.saturating_sub(center_w)) / 2;
             let y = (area.height.saturating_sub(center_h)) / 2;
-            let popup = Rect {
-                x: area.x + x,
-                y: area.y + y,
-                width: center_w,
-                height: center_h,
-            };
+            let popup = Rect { x: area.x + x, y: area.y + y, width: center_w, height: center_h };
             Clear.render(popup, buf);
             let block = Block::default()
                 .borders(Borders::ALL)
@@ -121,11 +116,7 @@ impl StatefulWidget for AppWidget {
                 height: area.height.saturating_sub(1),
             };
             Clear.render(sidebar_area, buf);
-            Sidebar {
-                panes: &state.panes,
-                active_pane: active_id,
-            }
-            .render(sidebar_area, buf);
+            Sidebar { panes: &state.panes, active_pane: active_id }.render(sidebar_area, buf);
         }
 
         // Layer 4: command palette modal overlay (centered)
@@ -134,12 +125,8 @@ impl StatefulWidget for AppWidget {
             let popup_h = (area.height / 2).min(16);
             let popup_x = (area.width.saturating_sub(popup_w)) / 2;
             let popup_y = (area.height.saturating_sub(popup_h)) / 2;
-            let popup_area = Rect {
-                x: area.x + popup_x,
-                y: area.y + popup_y,
-                width: popup_w,
-                height: popup_h,
-            };
+            let popup_area =
+                Rect { x: area.x + popup_x, y: area.y + popup_y, width: popup_w, height: popup_h };
 
             Clear.render(popup_area, buf);
             let block = Block::default()
@@ -163,7 +150,11 @@ impl StatefulWidget for AppWidget {
             };
             Paragraph::new(ratatui::text::Text::styled(
                 search_text,
-                Style::default().fg(if state.palette_query.is_empty() { Color::Gray } else { Color::White }),
+                Style::default().fg(if state.palette_query.is_empty() {
+                    Color::Gray
+                } else {
+                    Color::White
+                }),
             ))
             .render(search_area, buf);
 
@@ -198,11 +189,8 @@ impl StatefulWidget for AppWidget {
                     };
                     let is_selected = i == 0;
                     let fg = if is_selected { Color::Cyan } else { Color::White };
-                    let bg = if is_selected {
-                        Color::Rgb(60, 60, 70)
-                    } else {
-                        Color::Rgb(40, 40, 40)
-                    };
+                    let bg =
+                        if is_selected { Color::Rgb(60, 60, 70) } else { Color::Rgb(40, 40, 40) };
                     let cat_label = result.action.category.label();
                     let text = format!(
                         " {}  {}  {}",
@@ -210,10 +198,7 @@ impl StatefulWidget for AppWidget {
                         cat_label,
                         result.action.label
                     );
-                    let line = ratatui::text::Line::styled(
-                        text,
-                        Style::default().fg(fg).bg(bg),
-                    );
+                    let line = ratatui::text::Line::styled(text, Style::default().fg(fg).bg(bg));
                     line.render(row_area, buf);
                 }
             }

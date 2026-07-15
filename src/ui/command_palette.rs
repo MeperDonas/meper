@@ -175,10 +175,7 @@ impl FuzzyMatcher {
             return actions
                 .iter()
                 .take(max_results)
-                .map(|action| ScoredMatch {
-                    action: action.clone(),
-                    score: 0,
-                })
+                .map(|action| ScoredMatch { action: action.clone(), score: 0 })
                 .collect();
         }
 
@@ -195,20 +192,14 @@ impl FuzzyMatcher {
                     // Score: earlier match + longer query = better.
                     // Subtract position (lower = earlier = better).
                     let score = 1000 - pos + lower_query.len();
-                    Some(ScoredMatch {
-                        action: action.clone(),
-                        score,
-                    })
+                    Some(ScoredMatch { action: action.clone(), score })
                 } else {
                     // Subsequence fuzzy match: each query char must appear in
                     // order, not necessarily contiguous.
                     if Self::is_subsequence(&lower_query, &lower_label) {
                         // Lower score than exact substring match.
                         let score = 500 + lower_query.len();
-                        Some(ScoredMatch {
-                            action: action.clone(),
-                            score,
-                        })
+                        Some(ScoredMatch { action: action.clone(), score })
                     } else {
                         None
                     }

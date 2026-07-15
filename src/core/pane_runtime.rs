@@ -1,7 +1,7 @@
 use crate::core::pane_state::PaneId;
+use crate::pty::session::PtyEvent;
 use crate::pty::session::{PtyCommand, PtyHandle};
 use tokio::sync::mpsc::UnboundedReceiver;
-use crate::pty::session::PtyEvent;
 
 /// Runtime resources owned by a single pane — PTY master, I/O channels,
 /// terminal emulator, and background task handles.
@@ -29,12 +29,7 @@ impl PaneRuntime {
     pub fn new(pty: PtyHandle, child_pid: Option<u32>) -> Self {
         // Terminal parser: 80×24 initial size, 1000 lines of scrollback.
         let parser = vt100::Parser::new(24, 80, 1000);
-        Self {
-            pty,
-            child_pid,
-            detection_handle: None,
-            terminal_parser: parser,
-        }
+        Self { pty, child_pid, detection_handle: None, terminal_parser: parser }
     }
 
     /// Feed PTY output bytes into the terminal parser and return the

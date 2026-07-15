@@ -26,8 +26,7 @@ pub enum Agent {
 }
 
 /// Runtime state of the agent detected in a pane.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum AgentState {
     /// Agent is waiting for input.
     Idle,
@@ -41,7 +40,6 @@ pub enum AgentState {
     #[default]
     Unknown,
 }
-
 
 /// Pure-data representation of a single pane — no OS resources, no PTY handles.
 ///

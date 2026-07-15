@@ -5,9 +5,9 @@ use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{ListenerOptions, Name, ToFsName};
 use std::io::{BufRead, BufReader, Write};
 use std::sync::Arc;
+use tokio::sync::RwLock;
 use tokio::sync::broadcast;
 use tokio::sync::mpsc;
-use tokio::sync::RwLock;
 
 use crate::core::pane_state::PaneId;
 use crate::core::state::AppState;
@@ -31,11 +31,7 @@ impl MeperServer {
     /// Create a new server with shared state and an event broadcast channel.
     pub fn new(state: Arc<RwLock<AppState>>) -> Self {
         let (broadcast_tx, _) = broadcast::channel::<String>(64);
-        Self {
-            state,
-            event_broadcast: broadcast_tx,
-            next_client_id: 0,
-        }
+        Self { state, event_broadcast: broadcast_tx, next_client_id: 0 }
     }
 
     /// Return a clone of the broadcast sender for subscribing new clients.
@@ -83,9 +79,9 @@ impl MeperServer {
 
                     // Spawn a blocking task for this client.
                     tokio::task::spawn_blocking(move || {
-                        if let Err(e) = Self::handle_client(
-                            client_id, stream, state, event_tx, merged_pty_tx,
-                        ) {
+                        if let Err(e) =
+                            Self::handle_client(client_id, stream, state, event_tx, merged_pty_tx)
+                        {
                             tracing::error!("client {} error: {}", client_id, e);
                         }
                     });
@@ -130,11 +126,7 @@ impl MeperServer {
             }
 
             // Process the request using block_on to access async state.
-            let response = handle.block_on(rpc::handle_request(
-                trimmed,
-                &state,
-                &merged_pty_tx,
-            ));
+            let response = handle.block_on(rpc::handle_request(trimmed, &state, &merged_pty_tx));
 
             // Write response back to the socket.
             if let Some(resp) = response {

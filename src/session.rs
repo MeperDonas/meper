@@ -52,15 +52,14 @@ pub struct SessionRegistry {
 impl SessionRegistry {
     /// Create a new registry rooted at the meper data directory.
     pub fn new(data_dir: &Path) -> Self {
-        Self {
-            sessions_dir: data_dir.join("sessions"),
-        }
+        Self { sessions_dir: data_dir.join("sessions") }
     }
 
     /// Ensure the sessions base directory exists.
     pub fn ensure_dirs(&self) -> anyhow::Result<()> {
-        std::fs::create_dir_all(&self.sessions_dir)
-            .with_context(|| format!("failed to create sessions dir: {}", self.sessions_dir.display()))?;
+        std::fs::create_dir_all(&self.sessions_dir).with_context(|| {
+            format!("failed to create sessions dir: {}", self.sessions_dir.display())
+        })?;
         Ok(())
     }
 
@@ -212,11 +211,7 @@ impl SessionRegistry {
 
         // Remove existing entry for this name (if any) and replace.
         entries.retain(|e| e.name != name);
-        entries.push(SessionIndexEntry {
-            name: name.to_string(),
-            created_at: Utc::now(),
-            status,
-        });
+        entries.push(SessionIndexEntry { name: name.to_string(), created_at: Utc::now(), status });
 
         let json = serde_json::to_string_pretty(&entries)?;
         std::fs::write(&index_path, &json)?;

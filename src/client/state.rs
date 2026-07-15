@@ -48,10 +48,7 @@ impl Default for ClientState {
 impl ClientState {
     /// Create a new disconnected client state.
     pub fn new() -> Self {
-        Self {
-            connected: false,
-            ..Default::default()
-        }
+        Self { connected: false, ..Default::default() }
     }
 
     /// Apply a server event to this local mirror.
@@ -83,11 +80,7 @@ impl ClientState {
                 self.remove_pane(PaneId(*pane_id));
                 true
             }
-            RpcEvent::AgentStateChanged {
-                pane_id,
-                agent,
-                agent_state,
-            } => {
+            RpcEvent::AgentStateChanged { pane_id, agent, agent_state } => {
                 if let Some(pane) = self.pane_mut(PaneId(*pane_id)) {
                     pane.agent = Some(parse_agent(agent));
                     pane.agent_state = parse_agent_state(agent_state);
@@ -154,33 +147,19 @@ impl ClientState {
 pub enum RpcEvent {
     /// PTY output for a pane.
     #[serde(rename = "pane.output")]
-    PaneOutput {
-        pane_id: usize,
-        data: String,
-    },
+    PaneOutput { pane_id: usize, data: String },
     /// A pane's PTY process exited.
     #[serde(rename = "pane.died")]
-    PaneDied {
-        pane_id: usize,
-    },
+    PaneDied { pane_id: usize },
     /// Agent detection state changed.
     #[serde(rename = "agent.state_changed")]
-    AgentStateChanged {
-        pane_id: usize,
-        agent: String,
-        agent_state: String,
-    },
+    AgentStateChanged { pane_id: usize, agent: String, agent_state: String },
     /// Server is shutting down.
     #[serde(rename = "server.shutdown")]
-    ServerShutdown {
-        reason: String,
-    },
+    ServerShutdown { reason: String },
     /// Full state snapshot sent on initial connect.
     #[serde(rename = "state.snapshot")]
-    StateSnapshot {
-        panes: Vec<PaneState>,
-        active_pane: usize,
-    },
+    StateSnapshot { panes: Vec<PaneState>, active_pane: usize },
 }
 
 // ---------------------------------------------------------------------------

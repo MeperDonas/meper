@@ -48,10 +48,7 @@ impl<'a> Widget for TerminalPane<'a> {
             self.pane.title.clone()
         };
 
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .border_style(border_style)
-            .title(title);
+        let block = Block::default().borders(Borders::ALL).border_style(border_style).title(title);
 
         Paragraph::new(display_text).block(block).render(area, buf);
     }

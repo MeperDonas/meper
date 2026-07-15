@@ -4,5 +4,5 @@
 //! This module provides backward-compatible imports for existing
 //! code that expects `crate::core::event_loop::EventLoop`.
 
-pub use crate::server::event_loop::key_to_bytes;
 pub use crate::server::event_loop::EventLoop;
+pub use crate::server::event_loop::key_to_bytes;

@@ -2,10 +2,10 @@ use crate::config::MeperConfig;
 use crate::core::error::CoreError;
 use crate::core::pane_runtime::PaneRuntime;
 use crate::core::pane_state::PaneId;
-use crate::pty::session::{PtySession};
+use crate::pty::session::PtyEvent;
+use crate::pty::session::PtySession;
 use std::collections::HashMap;
 use tokio::sync::mpsc::UnboundedReceiver;
-use crate::pty::session::PtyEvent;
 
 /// Manages the lifecycle and runtime resources of all panes.
 ///
@@ -33,8 +33,7 @@ impl SessionManager {
 
     /// Spawn a session with an explicit shell string.
     pub fn spawn_inner(&mut self, shell: &str) -> Result<PaneId, CoreError> {
-        let pty_handle =
-            PtySession::spawn(shell).map_err(|_| CoreError::InvalidCommand)?;
+        let pty_handle = PtySession::spawn(shell).map_err(|_| CoreError::InvalidCommand)?;
         let id = PaneId(pty_handle.id);
         let runtime = PaneRuntime::new(pty_handle, None);
         self.0.insert(id, runtime);

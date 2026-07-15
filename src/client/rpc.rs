@@ -19,9 +19,7 @@ pub struct RpcClient<R: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin> {
 impl<R: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin> RpcClient<R> {
     /// Wrap an async I/O stream into an RPC client.
     pub fn new(stream: R) -> Self {
-        Self {
-            reader: BufReader::new(stream),
-        }
+        Self { reader: BufReader::new(stream) }
     }
 
     /// Send a JSON-RPC request and await the response.
@@ -73,8 +71,8 @@ impl<R: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin> RpcClient<R> {
             return Ok(None);
         }
 
-        let event: RpcEvent = serde_json::from_str(trimmed)
-            .with_context(|| format!("invalid event: {}", trimmed))?;
+        let event: RpcEvent =
+            serde_json::from_str(trimmed).with_context(|| format!("invalid event: {}", trimmed))?;
 
         Ok(Some(event))
     }
@@ -127,10 +125,7 @@ mod tests {
                 .unwrap();
         });
 
-        let result = client
-            .send_request("pane.spawn", serde_json::json!({}), 1)
-            .await
-            .unwrap();
+        let result = client.send_request("pane.spawn", serde_json::json!({}), 1).await.unwrap();
 
         assert_eq!(result["pane_id"], 42);
     }
@@ -141,11 +136,9 @@ mod tests {
         let mut client = RpcClient::new(client_stream);
 
         // Write an event from the server side.
-        let event_json = r#"{"jsonrpc":"2.0","method":"pane.output","params":{"pane_id":1,"data":"hello"}}"#;
-        server_stream
-            .write_all(format!("{}\n", event_json).as_bytes())
-            .await
-            .unwrap();
+        let event_json =
+            r#"{"jsonrpc":"2.0","method":"pane.output","params":{"pane_id":1,"data":"hello"}}"#;
+        server_stream.write_all(format!("{}\n", event_json).as_bytes()).await.unwrap();
 
         let event = client.read_event().await.unwrap().unwrap();
         match event {
@@ -176,9 +169,7 @@ mod tests {
                 .unwrap();
         });
 
-        let result = client
-            .send_request("bad.method", serde_json::json!({}), 2)
-            .await;
+        let result = client.send_request("bad.method", serde_json::json!({}), 2).await;
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("not found"));
     }

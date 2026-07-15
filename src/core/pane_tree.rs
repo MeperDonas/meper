@@ -59,12 +59,7 @@ impl Default for PaneTree {
 impl PaneTree {
     /// Create a new tree with a single root leaf pane.
     pub fn new(root_pane_id: PaneId) -> Self {
-        Self {
-            root: PaneNode::Leaf {
-                pane_id: root_pane_id,
-            },
-            active_pane: root_pane_id,
-        }
+        Self { root: PaneNode::Leaf { pane_id: root_pane_id }, active_pane: root_pane_id }
     }
 
     /// The currently focused pane ID.
@@ -89,14 +84,7 @@ impl PaneTree {
     /// Returns the `PaneId` of the newly created pane. The original pane
     /// stays in its current position; the new one is adjacent.
     pub fn split(&mut self, pane_id: PaneId, direction: Direction) -> Option<PaneId> {
-        let new_pane_id = PaneId(
-            self.all_ids()
-                .iter()
-                .map(|id| id.0)
-                .max()
-                .unwrap_or(0)
-                + 1,
-        );
+        let new_pane_id = PaneId(self.all_ids().iter().map(|id| id.0).max().unwrap_or(0) + 1);
 
         if PaneTree::split_at(&mut self.root, pane_id, direction, new_pane_id) {
             self.active_pane = new_pane_id;
@@ -134,14 +122,8 @@ impl PaneTree {
         match node {
             PaneNode::Leaf { pane_id: pid } if *pid == pane_id => {
                 let old = PaneNode::Leaf { pane_id };
-                let new = PaneNode::Leaf {
-                    pane_id: new_pane_id,
-                };
-                *node = PaneNode::Split {
-                    direction,
-                    ratio: 0.5,
-                    children: Box::new((old, new)),
-                };
+                let new = PaneNode::Leaf { pane_id: new_pane_id };
+                *node = PaneNode::Split { direction, ratio: 0.5, children: Box::new((old, new)) };
                 true
             }
             PaneNode::Split { children, .. } => {
@@ -186,8 +168,10 @@ impl PaneTree {
             PaneNode::Leaf { pane_id: pid } => *pid == pane_id,
             PaneNode::Split { children, .. } => {
                 // If one child is the target leaf, promote the other.
-                let left_is_target = matches!(&children.0, PaneNode::Leaf { pane_id: pid } if *pid == pane_id);
-                let right_is_target = matches!(&children.1, PaneNode::Leaf { pane_id: pid } if *pid == pane_id);
+                let left_is_target =
+                    matches!(&children.0, PaneNode::Leaf { pane_id: pid } if *pid == pane_id);
+                let right_is_target =
+                    matches!(&children.1, PaneNode::Leaf { pane_id: pid } if *pid == pane_id);
 
                 if left_is_target {
                     *node = children.1.clone();
@@ -249,9 +233,7 @@ impl PaneTree {
 
     fn resize_at(node: &mut PaneNode, pane_id: PaneId, delta: f64) -> bool {
         match node {
-            PaneNode::Split {
-                ratio, children, ..
-            } => {
+            PaneNode::Split { ratio, children, .. } => {
                 let left_contains = children.0.leaf_ids().contains(&pane_id);
                 let right_contains = children.1.leaf_ids().contains(&pane_id);
 
@@ -282,12 +264,9 @@ impl PaneTree {
             PaneNode::Leaf { pane_id } => {
                 result.push((*pane_id, area));
             }
-            PaneNode::Split {
-                direction,
-                ratio,
-                children,
-            } => {
-                let (first_pct, second_pct) = ((ratio * 100.0) as u16, ((1.0 - ratio) * 100.0) as u16);
+            PaneNode::Split { direction, ratio, children } => {
+                let (first_pct, second_pct) =
+                    ((ratio * 100.0) as u16, ((1.0 - ratio) * 100.0) as u16);
 
                 let areas = match direction {
                     Direction::Vertical => {

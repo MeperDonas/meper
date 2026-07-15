@@ -22,16 +22,8 @@ pub struct StatusBar {
 
 impl Widget for StatusBar {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let bg = if self.prefix_active {
-            Color::Yellow
-        } else {
-            Color::DarkGray
-        };
-        let fg = if self.prefix_active {
-            Color::Black
-        } else {
-            Color::White
-        };
+        let bg = if self.prefix_active { Color::Yellow } else { Color::DarkGray };
+        let fg = if self.prefix_active { Color::Black } else { Color::White };
 
         let base_style = Style::default().fg(fg).bg(bg);
 
@@ -50,15 +42,9 @@ impl Widget for StatusBar {
         };
 
         let left = if self.prefix_active {
-            format!(
-                " {} | PREFIX | {} panes {}",
-                self.session_name, self.pane_count, agent_str
-            )
+            format!(" {} | PREFIX | {} panes {}", self.session_name, self.pane_count, agent_str)
         } else {
-            format!(
-                " {} | Ctrl+a | {} panes {}",
-                self.session_name, self.pane_count, agent_str
-            )
+            format!(" {} | Ctrl+a | {} panes {}", self.session_name, self.pane_count, agent_str)
         };
 
         // Pad or truncate to fill the area width.
@@ -97,10 +83,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("");
 
-        assert!(
-            rendered.contains("meper"),
-            "status bar should contain 'meper', got: '{rendered}'"
-        );
+        assert!(rendered.contains("meper"), "status bar should contain 'meper', got: '{rendered}'");
         assert!(
             rendered.contains("Ctrl+a"),
             "status bar should show Ctrl+a hint, got: '{rendered}'"
@@ -134,9 +117,6 @@ mod tests {
             rendered.contains("PREFIX"),
             "status bar should show PREFIX indicator, got: '{rendered}'"
         );
-        assert!(
-            rendered.contains("2 panes"),
-            "status bar should show 2 panes, got: '{rendered}'"
-        );
+        assert!(rendered.contains("2 panes"), "status bar should show 2 panes, got: '{rendered}'");
     }
 }

@@ -74,12 +74,13 @@ impl AgentDetector for TestDetector {
 
         // Generic test framework patterns
         if (text.contains("PASS") || text.contains("FAIL") || text.contains("test"))
-            && (text.contains("...") || text.contains("✓") || text.contains("✗")) {
-                if text.contains("✗") || text.contains("FAIL") || text.contains("failures:") {
-                    return Some((Agent::TestRunner, AgentState::Error));
-                }
-                return Some((Agent::TestRunner, AgentState::Working));
+            && (text.contains("...") || text.contains("✓") || text.contains("✗"))
+        {
+            if text.contains("✗") || text.contains("FAIL") || text.contains("failures:") {
+                return Some((Agent::TestRunner, AgentState::Error));
             }
+            return Some((Agent::TestRunner, AgentState::Working));
+        }
 
         // Test completion with summary
         if text.contains("test result: ok") || text.contains("All tests passed") {
@@ -99,19 +100,23 @@ impl AgentDetector for GitDetector {
         let recent = last_lines.join("\n");
 
         // git push/pull/fetch in progress
-        if (recent.contains("git push") || recent.contains("git pull") || recent.contains("git fetch"))
+        if (recent.contains("git push")
+            || recent.contains("git pull")
+            || recent.contains("git fetch"))
             && (recent.contains("Enumerating objects")
                 || recent.contains("Counting objects")
                 || recent.contains("Compressing objects")
                 || recent.contains("Writing objects")
                 || recent.contains("remote:")
                 || recent.contains("Receiving objects"))
-            {
-                return Some((Agent::Git, AgentState::Working));
-            }
+        {
+            return Some((Agent::Git, AgentState::Working));
+        }
 
         // git status / git diff (quick, idle after completion)
-        if recent.contains("git status") || recent.contains("git diff") || recent.contains("git log")
+        if recent.contains("git status")
+            || recent.contains("git diff")
+            || recent.contains("git log")
         {
             return Some((Agent::Git, AgentState::Idle));
         }
@@ -280,7 +285,8 @@ mod tests {
     #[test]
     fn test_detector_failed() {
         let detector = TestDetector;
-        let output = "running 3 tests\ntest a ... FAILED\ntest result: FAILED. 2 passed; 1 failed\n";
+        let output =
+            "running 3 tests\ntest a ... FAILED\ntest result: FAILED. 2 passed; 1 failed\n";
         let result = detector.detect(output, &OscMetadata::new());
         assert!(result.is_some());
         let (agent, state) = result.unwrap();
@@ -300,8 +306,7 @@ mod tests {
     #[test]
     fn build_detector_compiling() {
         let detector = BuildDetector;
-        let output =
-            "   Compiling meper v0.1.0\n   Compiling foo v0.2.0\n";
+        let output = "   Compiling meper v0.1.0\n   Compiling foo v0.2.0\n";
         let result = detector.detect(output, &OscMetadata::new());
         assert!(result.is_some());
         let (agent, state) = result.unwrap();

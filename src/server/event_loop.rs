@@ -20,8 +20,8 @@ use anyhow::Context;
 use crossterm::event::{Event, KeyEventKind, KeyModifiers};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
 use tokio::sync::RwLock;
+use tokio::sync::mpsc;
 
 /// Runs the server-side event loop — polls PTY events and crossterm input,
 /// manages prefix timeouts, and broadcasts state changes via RPC.
@@ -44,31 +44,29 @@ impl EventLoop {
         // ---- crossterm input reader (blocking -> mpsc) --------------------
         let (input_tx, mut input_rx) = mpsc::unbounded_channel::<Event>();
 
-        tokio::task::spawn_blocking(move || loop {
-            if crossterm::event::poll(Duration::from_millis(10)).unwrap_or(false) {
-                match crossterm::event::read() {
-                    Ok(event) => {
-                        if input_tx.send(event).is_err() {
-                            break;
+        tokio::task::spawn_blocking(move || {
+            loop {
+                if crossterm::event::poll(Duration::from_millis(10)).unwrap_or(false) {
+                    match crossterm::event::read() {
+                        Ok(event) => {
+                            if input_tx.send(event).is_err() {
+                                break;
+                            }
                         }
+                        Err(_) => break,
                     }
-                    Err(_) => break,
                 }
             }
         });
 
         // ---- merged PTY event channel ------------------------------------
-        let (merged_pty_tx, mut merged_pty_rx) =
-            mpsc::unbounded_channel::<(PaneId, PtyEvent)>();
+        let (merged_pty_tx, mut merged_pty_rx) = mpsc::unbounded_channel::<(PaneId, PtyEvent)>();
 
         // ---- spawn initial session ----------------------------------------
         {
             let mut s = state.write().await;
             let shell = s.config.shell.clone();
-            let id = s
-                .sessions
-                .spawn_inner(&shell)
-                .context("failed to spawn initial session")?;
+            let id = s.sessions.spawn_inner(&shell).context("failed to spawn initial session")?;
 
             let pane = PaneState::new(id, shell.clone());
             s.add_pane(pane);
@@ -91,11 +89,7 @@ impl EventLoop {
                 s.prefix.as_ref().map(|p| {
                     let elapsed = p.start.elapsed();
                     let max = Duration::from_millis(s.config.prefix_timeout_ms);
-                    if elapsed >= max {
-                        Duration::ZERO
-                    } else {
-                        max - elapsed
-                    }
+                    if elapsed >= max { Duration::ZERO } else { max - elapsed }
                 })
             };
 
@@ -234,17 +228,22 @@ impl EventLoop {
                                 let query = s.palette_query.clone();
                                 let registry =
                                     crate::ui::command_palette::ActionRegistry::with_defaults();
-                                let results =
-                                    crate::ui::command_palette::FuzzyMatcher::filter(
-                                        &query, registry.all(), 1,
-                                    );
+                                let results = crate::ui::command_palette::FuzzyMatcher::filter(
+                                    &query,
+                                    registry.all(),
+                                    1,
+                                );
                                 if let Some(top) = results.first() {
                                     let cmd = top.action.command.clone();
                                     s.palette_open = false;
                                     s.palette_query.clear();
                                     drop(s);
                                     Self::execute_command(
-                                        cmd, state, render_tx, merged_pty_tx, broadcast_tx,
+                                        cmd,
+                                        state,
+                                        render_tx,
+                                        merged_pty_tx,
+                                        broadcast_tx,
                                     )
                                     .await;
                                 } else {
@@ -279,14 +278,14 @@ impl EventLoop {
                 };
 
                 if let Some(cmd) = command {
-                    Self::execute_command(cmd, state, render_tx, merged_pty_tx, broadcast_tx)
-                        .await;
+                    Self::execute_command(cmd, state, render_tx, merged_pty_tx, broadcast_tx).await;
                 } else if should_forward {
                     let mut s = state.write().await;
                     if let Some(active_id) = s.active_pane()
-                        && let Some(bytes) = key_to_bytes(&key) {
-                            let _ = s.sessions.forward_input(active_id, bytes);
-                        }
+                        && let Some(bytes) = key_to_bytes(&key)
+                    {
+                        let _ = s.sessions.forward_input(active_id, bytes);
+                    }
                 }
             }
             Event::Resize(cols, rows) => {
@@ -371,9 +370,7 @@ impl EventLoop {
                                 let tx = merged_pty_tx.clone();
                                 tokio::spawn(Self::forward_pty_events(new_id, rx, tx));
                             }
-                            Self::spawn_detection_task(
-                                state.clone(), new_id, render_tx.clone(),
-                            );
+                            Self::spawn_detection_task(state.clone(), new_id, render_tx.clone());
                         }
                         Err(e) => {
                             tracing::error!("failed to spawn split pane: {e}");
@@ -399,9 +396,7 @@ impl EventLoop {
                                 let tx = merged_pty_tx.clone();
                                 tokio::spawn(Self::forward_pty_events(new_id, rx, tx));
                             }
-                            Self::spawn_detection_task(
-                                state.clone(), new_id, render_tx.clone(),
-                            );
+                            Self::spawn_detection_task(state.clone(), new_id, render_tx.clone());
                         }
                         Err(e) => {
                             tracing::error!("failed to spawn split pane: {e}");
@@ -413,35 +408,35 @@ impl EventLoop {
                 let mut s = state.write().await;
                 if let Some(current) = s.active_pane()
                     && let Some(next) =
-                        s.pane_tree
-                            .navigate(current, crate::core::pane_tree::Direction::Horizontal)
-                    {
-                        s.set_active_pane(next);
-                    }
+                        s.pane_tree.navigate(current, crate::core::pane_tree::Direction::Horizontal)
+                {
+                    s.set_active_pane(next);
+                }
             }
             Command::NavigateRight => {
                 let mut s = state.write().await;
                 if let Some(current) = s.active_pane()
-                    && let Some(next) = s.pane_tree.navigate_forward(current) {
-                        s.set_active_pane(next);
-                    }
+                    && let Some(next) = s.pane_tree.navigate_forward(current)
+                {
+                    s.set_active_pane(next);
+                }
             }
             Command::NavigateUp => {
                 let mut s = state.write().await;
                 if let Some(current) = s.active_pane()
                     && let Some(next) =
-                        s.pane_tree
-                            .navigate(current, crate::core::pane_tree::Direction::Vertical)
-                    {
-                        s.set_active_pane(next);
-                    }
+                        s.pane_tree.navigate(current, crate::core::pane_tree::Direction::Vertical)
+                {
+                    s.set_active_pane(next);
+                }
             }
             Command::NavigateDown => {
                 let mut s = state.write().await;
                 if let Some(current) = s.active_pane()
-                    && let Some(next) = s.pane_tree.navigate_forward(current) {
-                        s.set_active_pane(next);
-                    }
+                    && let Some(next) = s.pane_tree.navigate_forward(current)
+                {
+                    s.set_active_pane(next);
+                }
             }
             Command::ToggleSidebar => {
                 let mut s = state.write().await;
@@ -490,17 +485,17 @@ impl EventLoop {
                 let mut s = state.write().await;
                 s.append_output(pane_id, &data);
                 if let Some(screen_text) = s.sessions.process_pty_output(pane_id, &data)
-                    && let Some(pane) = s.pane_mut(pane_id) {
-                        pane.terminal_screen = screen_text;
-                    }
+                    && let Some(pane) = s.pane_mut(pane_id)
+                {
+                    pane.terminal_screen = screen_text;
+                }
             }
             PtyEvent::Error(msg) => {
                 let mut s = state.write().await;
                 let err_bytes = format!("\r\n[PTY ERROR] {msg}\r\n").into_bytes();
                 s.append_output(pane_id, &err_bytes);
                 if let Some(pane) = s.pane_mut(pane_id) {
-                    pane.terminal_screen
-                        .push_str(&format!("\r\n[PTY ERROR] {msg}\r\n"));
+                    pane.terminal_screen.push_str(&format!("\r\n[PTY ERROR] {msg}\r\n"));
                 }
             }
             PtyEvent::Exited(sid) => {
@@ -513,8 +508,7 @@ impl EventLoop {
                 let exit_msg = format!("\r\n[Session {sid} exited]\r\n").into_bytes();
                 s.append_output(pane_id, &exit_msg);
                 if let Some(pane) = s.pane_mut(pane_id) {
-                    pane.terminal_screen
-                        .push_str(&format!("\r\n[Session {sid} exited]\r\n"));
+                    pane.terminal_screen.push_str(&format!("\r\n[Session {sid} exited]\r\n"));
                 }
 
                 if s.active_pane() == Some(pane_id) {

@@ -36,10 +36,7 @@ pub struct AgentConfig {
 
 impl Default for AgentConfig {
     fn default() -> Self {
-        Self {
-            poll_interval_ms: default_agent_poll_ms(),
-            enabled: true,
-        }
+        Self { poll_interval_ms: default_agent_poll_ms(), enabled: true }
     }
 }
 
@@ -87,15 +84,12 @@ pub enum ConfigError {
 /// On Windows this resolves to `%APPDATA%\meper\meper.toml`.
 /// Returns [`MeperConfig::default`] when the file is missing or malformed.
 pub fn load_from_xdg() -> Result<MeperConfig, ConfigError> {
-    let proj_dirs =
-        directories::ProjectDirs::from("", "", "meper").ok_or(ConfigError::NotFound)?;
+    let proj_dirs = directories::ProjectDirs::from("", "", "meper").ok_or(ConfigError::NotFound)?;
 
     let config_dir = proj_dirs.config_dir();
     // ProjectDirs::config_dir() returns .../meper/config on Windows;
     // the spec expects the file at .../meper/meper.toml, so we go up one level.
-    let config_dir_parent = config_dir
-        .parent()
-        .unwrap_or(config_dir);
+    let config_dir_parent = config_dir.parent().unwrap_or(config_dir);
     let config_path = config_dir_parent.join("meper.toml");
 
     let content = match std::fs::read_to_string(&config_path) {

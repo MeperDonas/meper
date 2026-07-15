@@ -62,11 +62,7 @@ impl AppState {
 
     /// The currently focused pane ID (delegates to PaneTree).
     pub fn active_pane(&self) -> Option<PaneId> {
-        if self.panes.is_empty() {
-            None
-        } else {
-            Some(self.pane_tree.active())
-        }
+        if self.panes.is_empty() { None } else { Some(self.pane_tree.active()) }
     }
 
     /// Set the currently focused pane.
@@ -102,7 +98,11 @@ impl AppState {
 
     /// Split the pane at `target_id` in the given direction.
     /// Returns the new PaneId if the split was successful.
-    pub fn split_pane(&mut self, target_id: PaneId, direction: crate::core::pane_tree::Direction) -> Option<PaneId> {
+    pub fn split_pane(
+        &mut self,
+        target_id: PaneId,
+        direction: crate::core::pane_tree::Direction,
+    ) -> Option<PaneId> {
         let shell = self.config.shell.clone();
         match self.sessions.spawn_inner(&shell) {
             Ok(new_id) => {
@@ -110,8 +110,7 @@ impl AppState {
                 // Tell the tree about the split (it generates its own ID, but
                 // we use the SessionManager-generated one which matches the PTY).
                 // For tree split, we need to use our PaneId. Override:
-                self.pane_tree
-                    .split_specific(target_id, direction, new_id);
+                self.pane_tree.split_specific(target_id, direction, new_id);
                 self.panes.push(new_pane);
                 Some(new_id)
             }

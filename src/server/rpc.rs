@@ -19,10 +19,10 @@
 //! | `session.info`| `{}`                            | `{panes: N, name: string}` |
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
-use tokio::sync::mpsc;
 use tokio::sync::RwLock;
+use tokio::sync::mpsc;
 
 use crate::core::pane_state::{PaneId, PaneState};
 use crate::core::state::AppState;
@@ -171,11 +171,7 @@ async fn handle_pane_spawn(
     state: &Arc<RwLock<AppState>>,
     merged_pty_tx: &mpsc::UnboundedSender<(PaneId, PtyEvent)>,
 ) -> Result<Value, (i32, String)> {
-    let shell = params
-        .get("shell")
-        .and_then(|v| v.as_str())
-        .unwrap_or("cmd.exe")
-        .to_string();
+    let shell = params.get("shell").and_then(|v| v.as_str()).unwrap_or("cmd.exe").to_string();
 
     let new_id = {
         let mut s = state.write().await;
@@ -283,9 +279,7 @@ async fn handle_pane_resize(
 }
 
 /// Handle `pane.list`.
-async fn handle_pane_list(
-    state: &Arc<RwLock<AppState>>,
-) -> Result<Value, (i32, String)> {
+async fn handle_pane_list(state: &Arc<RwLock<AppState>>) -> Result<Value, (i32, String)> {
     let s = state.read().await;
     let panes: Vec<Value> = s
         .panes
@@ -304,18 +298,14 @@ async fn handle_pane_list(
 }
 
 /// Handle `server.quit`.
-async fn handle_server_quit(
-    state: &Arc<RwLock<AppState>>,
-) -> Result<Value, (i32, String)> {
+async fn handle_server_quit(state: &Arc<RwLock<AppState>>) -> Result<Value, (i32, String)> {
     let mut s = state.write().await;
     s.quit_requested = true;
     Ok(json!({}))
 }
 
 /// Handle `session.info`.
-async fn handle_session_info(
-    state: &Arc<RwLock<AppState>>,
-) -> Result<Value, (i32, String)> {
+async fn handle_session_info(state: &Arc<RwLock<AppState>>) -> Result<Value, (i32, String)> {
     let s = state.read().await;
     Ok(json!({
         "panes": s.panes.len(),
@@ -342,13 +332,11 @@ async fn forward_pty_events(
 }
 
 fn success_response(id: Option<&Value>, result: Value) -> String {
-    let resp = RpcResponse {
-        jsonrpc: "2.0".into(),
-        id: id.cloned(),
-        result: Some(result),
-        error: None,
-    };
-    serde_json::to_string(&resp).unwrap_or_else(|_| r#"{"jsonrpc":"2.0","error":{"code":-32603,"message":"serialization error"}}"#.into())
+    let resp =
+        RpcResponse { jsonrpc: "2.0".into(), id: id.cloned(), result: Some(result), error: None };
+    serde_json::to_string(&resp).unwrap_or_else(|_| {
+        r#"{"jsonrpc":"2.0","error":{"code":-32603,"message":"serialization error"}}"#.into()
+    })
 }
 
 fn error_response(id: Option<&Value>, code: i32, message: &str) -> String {
@@ -356,12 +344,11 @@ fn error_response(id: Option<&Value>, code: i32, message: &str) -> String {
         jsonrpc: "2.0".into(),
         id: id.cloned(),
         result: None,
-        error: Some(RpcError {
-            code,
-            message: message.to_string(),
-        }),
+        error: Some(RpcError { code, message: message.to_string() }),
     };
-    serde_json::to_string(&resp).unwrap_or_else(|_| r#"{"jsonrpc":"2.0","error":{"code":-32603,"message":"serialization error"}}"#.into())
+    serde_json::to_string(&resp).unwrap_or_else(|_| {
+        r#"{"jsonrpc":"2.0","error":{"code":-32603,"message":"serialization error"}}"#.into()
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -427,10 +414,9 @@ mod tests {
 
     #[test]
     fn request_deserialization() {
-        let req: RpcRequest = serde_json::from_str(
-            r#"{"jsonrpc":"2.0","method":"pane.spawn","params":{},"id":1}"#,
-        )
-        .unwrap();
+        let req: RpcRequest =
+            serde_json::from_str(r#"{"jsonrpc":"2.0","method":"pane.spawn","params":{},"id":1}"#)
+                .unwrap();
         assert_eq!(req.method, "pane.spawn");
         assert_eq!(req.id, json!(1));
     }

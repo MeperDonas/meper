@@ -1,9 +1,9 @@
 use crate::pty::error::PtyError;
-use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use std::io::Read;
 use std::io::Write as IoWrite;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 static NEXT_SESSION_ID: AtomicUsize = AtomicUsize::new(0);
 
@@ -58,24 +58,15 @@ impl PtySession {
     pub fn spawn(shell: &str) -> Result<PtyHandle, PtyError> {
         let pty_sys = native_pty_system();
         let pty_pair = pty_sys
-            .openpty(PtySize {
-                rows: 24,
-                cols: 80,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
+            .openpty(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| PtyError::Spawn(e.to_string()))?;
 
         let master = pty_pair.master;
         let slave = pty_pair.slave;
 
-        let reader = master
-            .try_clone_reader()
-            .map_err(|e| PtyError::Spawn(e.to_string()))?;
+        let reader = master.try_clone_reader().map_err(|e| PtyError::Spawn(e.to_string()))?;
 
-        let mut writer = master
-            .take_writer()
-            .map_err(|e| PtyError::Spawn(e.to_string()))?;
+        let mut writer = master.take_writer().map_err(|e| PtyError::Spawn(e.to_string()))?;
 
         // Spawn the child process via the slave. Its stdio is connected
         // to the ConPTY pseudo console through the master/slave pair.
@@ -87,9 +78,7 @@ impl PtySession {
         for arg in parts {
             cmd.arg(arg);
         }
-        let mut child = slave
-            .spawn_command(cmd)
-            .map_err(|e| PtyError::Spawn(e.to_string()))?;
+        let mut child = slave.spawn_command(cmd).map_err(|e| PtyError::Spawn(e.to_string()))?;
 
         let id = NEXT_SESSION_ID.fetch_add(1, Ordering::SeqCst);
 
@@ -105,10 +94,7 @@ impl PtySession {
                 match reader.read(&mut buf) {
                     Ok(0) => break,
                     Ok(n) => {
-                        if event_tx_reader
-                            .send(PtyEvent::Output(buf[..n].to_vec()))
-                            .is_err()
-                        {
+                        if event_tx_reader.send(PtyEvent::Output(buf[..n].to_vec())).is_err() {
                             break;
                         }
                     }
@@ -129,12 +115,8 @@ impl PtySession {
                         let _ = writer.write_all(&data);
                     }
                     PtyCommand::Resize { rows, cols } => {
-                        let _ = master.resize(PtySize {
-                            rows,
-                            cols,
-                            pixel_width: 0,
-                            pixel_height: 0,
-                        });
+                        let _ =
+                            master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
                     }
                     PtyCommand::Kill => break,
                 }
@@ -149,10 +131,6 @@ impl PtySession {
         // Notify that the session is ready.
         let _ = event_tx.send(PtyEvent::Started(id));
 
-        Ok(PtyHandle {
-            id,
-            cmd_tx,
-            event_rx: Some(event_rx),
-        })
+        Ok(PtyHandle { id, cmd_tx, event_rx: Some(event_rx) })
     }
 }

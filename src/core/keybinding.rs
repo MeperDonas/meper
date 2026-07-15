@@ -24,10 +24,7 @@ pub struct PrefixState {
 
 impl PrefixState {
     pub fn new(first_key: KeyEvent) -> Self {
-        Self {
-            start: Instant::now(),
-            sequence: vec![first_key],
-        }
+        Self { start: Instant::now(), sequence: vec![first_key] }
     }
 
     /// Whether the prefix has timed out given the configured timeout.
@@ -47,10 +44,7 @@ struct TrieNode {
 
 impl TrieNode {
     fn new() -> Self {
-        Self {
-            children: Vec::new(),
-            command: None,
-        }
+        Self { children: Vec::new(), command: None }
     }
 }
 
@@ -68,9 +62,7 @@ impl Default for KeybindingTrie {
 impl KeybindingTrie {
     /// Create an empty trie. Use `with_defaults()` if you want the built-in bindings.
     pub fn new() -> Self {
-        Self {
-            root: TrieNode::new(),
-        }
+        Self { root: TrieNode::new() }
     }
 
     /// Create a trie pre-populated with the default meper keybindings.
@@ -89,14 +81,10 @@ impl KeybindingTrie {
     pub fn insert(&mut self, seq: &[KeyEvent], cmd: Command) {
         let mut node = &mut self.root;
         for key in seq.iter().take(seq.len().saturating_sub(1)) {
-            let idx = node
-                .children
-                .iter()
-                .position(|(k, _)| k == key)
-                .unwrap_or_else(|| {
-                    node.children.push((*key, TrieNode::new()));
-                    node.children.len() - 1
-                });
+            let idx = node.children.iter().position(|(k, _)| k == key).unwrap_or_else(|| {
+                node.children.push((*key, TrieNode::new()));
+                node.children.len() - 1
+            });
             node = &mut node.children[idx].1;
         }
         if let Some(last) = seq.last() {
@@ -189,22 +177,18 @@ pub fn default_bindings() -> Vec<(Vec<KeyEvent>, Command)> {
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('c'), none)], Command::NewSession),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('d'), none)], Command::Detach),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('q'), none)], Command::Quit),
-
         // Navigation (vim-style h/j/k/l)
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('h'), none)], Command::NavigateLeft),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('j'), none)], Command::NavigateDown),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('k'), none)], Command::NavigateUp),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('l'), none)], Command::NavigateRight),
-
         // Pane operations
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('x'), none)], Command::ClosePane),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('"'), none)], Command::SplitHorizontal),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('%'), none)], Command::SplitVertical),
-
         // UI toggles
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('s'), none)], Command::ToggleSidebar),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char(' '), none)], Command::OpenPalette),
-
         // Resize
         (vec![ctrl_a, KeyEvent::new(KeyCode::Up, none)], Command::ResizeIncrease),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Down, none)], Command::ResizeDecrease),
@@ -253,10 +237,7 @@ mod tests {
         let mut prefix = None;
 
         // First key starts the prefix
-        assert_eq!(
-            trie.dispatch(ctrl_a(), &mut prefix),
-            DispatchResult::Consumed
-        );
+        assert_eq!(trie.dispatch(ctrl_a(), &mut prefix), DispatchResult::Consumed);
         assert!(prefix.is_some());
 
         // Second key completes the chord
@@ -275,10 +256,7 @@ mod tests {
         // 'z' is not bound after Ctrl+a -> should be ignored.
         let key_z = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
         trie.dispatch(ctrl_a(), &mut prefix);
-        assert_eq!(
-            trie.dispatch(key_z, &mut prefix),
-            DispatchResult::Ignored
-        );
+        assert_eq!(trie.dispatch(key_z, &mut prefix), DispatchResult::Ignored);
     }
 
     #[test]
@@ -295,10 +273,7 @@ mod tests {
         let trie = KeybindingTrie::with_defaults();
         let mut prefix = None;
         // 'x' alone is not a binding
-        assert_eq!(
-            trie.dispatch(key_x(), &mut prefix),
-            DispatchResult::Ignored
-        );
+        assert_eq!(trie.dispatch(key_x(), &mut prefix), DispatchResult::Ignored);
         assert!(prefix.is_none());
     }
 
@@ -308,10 +283,7 @@ mod tests {
         let mut prefix = None;
 
         trie.dispatch(ctrl_a(), &mut prefix);
-        assert_eq!(
-            trie.dispatch(key_q(), &mut prefix),
-            DispatchResult::Command(Command::Quit)
-        );
+        assert_eq!(trie.dispatch(key_q(), &mut prefix), DispatchResult::Command(Command::Quit));
     }
 
     #[test]

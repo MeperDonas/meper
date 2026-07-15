@@ -41,10 +41,7 @@ impl OscMetadata {
             let seq = &remaining[start..];
 
             // Find the terminator (BEL \x07 or ST \x1b\\)
-            let end = seq
-                .find('\x07')
-                .or_else(|| seq.find("\x1b\\"))
-                .unwrap_or(seq.len());
+            let end = seq.find('\x07').or_else(|| seq.find("\x1b\\")).unwrap_or(seq.len());
 
             let content = &seq[..end];
             updated |= self.parse_osc(content);

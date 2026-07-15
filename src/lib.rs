@@ -16,14 +16,16 @@ pub mod client;
 pub mod server;
 
 use crate::config::load_from_xdg;
-use crate::core::state::AppState;
 use crate::core::event_loop::EventLoop;
+use crate::core::state::AppState;
 use crate::ui::render_loop;
 use anyhow::Context;
 use crossterm::execute;
-use crossterm::terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen};
-use ratatui::backend::CrosstermBackend;
+use crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
 use ratatui::Terminal;
+use ratatui::backend::CrosstermBackend;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -129,9 +131,13 @@ pub async fn run_client(session_name: Option<&str>) -> anyhow::Result<()> {
         Err(_) => {
             // Fallback to deterministic path.
             #[cfg(windows)]
-            { format!("\\\\.\\pipe\\meper-{}", name) }
+            {
+                format!("\\\\.\\pipe\\meper-{}", name)
+            }
             #[cfg(not(windows))]
-            { format!("/tmp/meper-{}", name) }
+            {
+                format!("/tmp/meper-{}", name)
+            }
         }
     };
 

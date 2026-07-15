@@ -80,25 +80,13 @@ pub async fn run() -> anyhow::Result<()> {
             // Default: embedded mode (backward-compatible TUI).
             crate::run_embedded().await
         }
-        Some(Commands::Server { session }) => {
-            crate::run_server(&session).await
-        }
-        Some(Commands::Client { session }) => {
-            crate::run_client(session.as_deref()).await
-        }
+        Some(Commands::Server { session }) => crate::run_server(&session).await,
+        Some(Commands::Client { session }) => crate::run_client(session.as_deref()).await,
         Some(Commands::Session(cmd)) => match cmd {
-            SessionCommands::List => {
-                crate::session_list().await
-            }
-            SessionCommands::Attach { name } => {
-                crate::run_client(Some(&name)).await
-            }
-            SessionCommands::New { name } => {
-                crate::session_new(&name).await
-            }
-            SessionCommands::Kill { name } => {
-                crate::session_kill(&name).await
-            }
+            SessionCommands::List => crate::session_list().await,
+            SessionCommands::Attach { name } => crate::run_client(Some(&name)).await,
+            SessionCommands::New { name } => crate::session_new(&name).await,
+            SessionCommands::Kill { name } => crate::session_kill(&name).await,
         },
     }
 }
