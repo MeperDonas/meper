@@ -23,6 +23,8 @@ pub struct AppState {
     pub sidebar_visible: bool,
     /// Whether the command palette modal is open.
     pub palette_open: bool,
+    /// Search query string for the command palette.
+    pub palette_query: String,
     /// Set to true to signal the event loop to shut down.
     pub quit_requested: bool,
 }
@@ -39,6 +41,7 @@ impl AppState {
             prefix: None,
             sidebar_visible: false,
             palette_open: false,
+            palette_query: String::new(),
             quit_requested: false,
         }
     }

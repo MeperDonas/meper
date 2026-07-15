@@ -1,5 +1,6 @@
 use crate::core::pane_state::AgentState;
 use crate::core::state::AppState;
+use crate::ui::command_palette::{ActionRegistry, FuzzyMatcher};
 use crate::ui::sidebar::Sidebar;
 use crate::ui::widgets::status_bar::StatusBar;
 use crate::ui::widgets::terminal_pane::TerminalPane;
@@ -86,7 +87,7 @@ impl StatefulWidget for AppWidget {
         // Layer 4: command palette modal overlay (centered)
         if state.palette_open {
             let popup_w = (area.width / 2).min(60);
-            let popup_h = (area.height / 3).min(12);
+            let popup_h = (area.height / 2).min(16);
             let popup_x = (area.width.saturating_sub(popup_w)) / 2;
             let popup_y = (area.height.saturating_sub(popup_h)) / 2;
             let popup_area = Rect {
@@ -104,17 +105,74 @@ impl StatefulWidget for AppWidget {
                 .style(Style::default().bg(Color::Rgb(40, 40, 40)));
             block.render(popup_area, buf);
 
+            // Search bar.
             let search_area = Rect {
                 x: popup_area.x + 1,
                 y: popup_area.y + 1,
                 width: popup_area.width.saturating_sub(2),
                 height: 1,
             };
+            let search_text = if state.palette_query.is_empty() {
+                "Type to search...".to_string()
+            } else {
+                format!("> {}", state.palette_query)
+            };
             Paragraph::new(ratatui::text::Text::styled(
-                "Type to search... (Esc to close)",
-                Style::default().fg(Color::Gray),
+                search_text,
+                Style::default().fg(if state.palette_query.is_empty() { Color::Gray } else { Color::White }),
             ))
             .render(search_area, buf);
+
+            // Fuzzy-matched results.
+            let registry = ActionRegistry::with_defaults();
+            let max_results = popup_h.saturating_sub(3) as usize;
+            let results = FuzzyMatcher::filter(&state.palette_query, registry.all(), max_results);
+
+            if results.is_empty() && !state.palette_query.is_empty() {
+                let no_match_area = Rect {
+                    x: popup_area.x + 1,
+                    y: popup_area.y + 2,
+                    width: popup_area.width.saturating_sub(2),
+                    height: 1,
+                };
+                Paragraph::new(ratatui::text::Text::styled(
+                    "No matches",
+                    Style::default().fg(Color::DarkGray),
+                ))
+                .render(no_match_area, buf);
+            } else {
+                for (i, result) in results.iter().enumerate() {
+                    let y = popup_area.y + 2 + i as u16;
+                    if y >= popup_area.y + popup_area.height - 1 {
+                        break;
+                    }
+                    let row_area = Rect {
+                        x: popup_area.x + 1,
+                        y,
+                        width: popup_area.width.saturating_sub(2),
+                        height: 1,
+                    };
+                    let is_selected = i == 0;
+                    let fg = if is_selected { Color::Cyan } else { Color::White };
+                    let bg = if is_selected {
+                        Color::Rgb(60, 60, 70)
+                    } else {
+                        Color::Rgb(40, 40, 40)
+                    };
+                    let cat_label = result.action.category.label();
+                    let text = format!(
+                        " {}  {}  {}",
+                        if is_selected { "▶" } else { " " },
+                        cat_label,
+                        result.action.label
+                    );
+                    let line = ratatui::text::Line::styled(
+                        text,
+                        Style::default().fg(fg).bg(bg),
+                    );
+                    line.render(row_area, buf);
+                }
+            }
         }
     }
 }

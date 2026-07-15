@@ -199,17 +199,49 @@ impl EventLoop {
                     return;
                 }
 
-                // If palette is open, handle keys specially (Phase 2D will
-                // wire the actual palette input handling).
+                // If palette is open, handle keys specially.
                 {
                     let s = state.lock().expect("poisoned mutex");
                     if s.palette_open {
-                        // For now, Escape closes the palette; other keys
-                        // are consumed. Phase 2D will add text input.
-                        if key.code == crossterm::event::KeyCode::Esc {
-                            drop(s);
-                            let mut s = state.lock().expect("poisoned mutex");
-                            s.palette_open = false;
+                        let kc = key.code;
+                        let km = key.modifiers;
+                        drop(s);
+
+                        match kc {
+                            crossterm::event::KeyCode::Esc => {
+                                let mut s = state.lock().expect("poisoned mutex");
+                                s.palette_open = false;
+                                s.palette_query.clear();
+                            }
+                            crossterm::event::KeyCode::Enter => {
+                                // Execute the top result from fuzzy match.
+                                let mut s = state.lock().expect("poisoned mutex");
+                                let query = s.palette_query.clone();
+                                let registry = crate::ui::command_palette::ActionRegistry::with_defaults();
+                                let results = crate::ui::command_palette::FuzzyMatcher::filter(
+                                    &query, registry.all(), 1,
+                                );
+                                if let Some(top) = results.first() {
+                                    let cmd = top.action.command.clone();
+                                    s.palette_open = false;
+                                    s.palette_query.clear();
+                                    drop(s);
+                                    Self::execute_command(cmd, state, render_tx, merged_pty_tx);
+                                } else {
+                                    s.palette_open = false;
+                                    s.palette_query.clear();
+                                }
+                            }
+                            crossterm::event::KeyCode::Backspace => {
+                                let mut s = state.lock().expect("poisoned mutex");
+                                s.palette_query.pop();
+                            }
+                            crossterm::event::KeyCode::Char(c) if km == KeyModifiers::NONE || km == KeyModifiers::SHIFT =>
+                            {
+                                let mut s = state.lock().expect("poisoned mutex");
+                                s.palette_query.push(c);
+                            }
+                            _ => {}
                         }
                         return;
                     }
