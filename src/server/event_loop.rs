@@ -76,7 +76,7 @@ impl EventLoop {
                 tokio::spawn(Self::forward_pty_events(id, rx, tx));
             }
 
-            Self::spawn_detection_task(state.clone(), id, render_tx.clone());
+            Self::spawn_detection_task(state.clone(), id, render_tx.clone(), broadcast_tx.clone());
         }
 
         // ---- main event loop ----------------------------------------------
@@ -156,9 +156,13 @@ impl EventLoop {
         state: Arc<RwLock<AppState>>,
         pane_id: PaneId,
         render_tx: tokio::sync::watch::Sender<bool>,
+        broadcast_tx: Option<tokio::sync::broadcast::Sender<String>>,
     ) {
+        use crate::agent::ConfidenceTracker;
         tokio::spawn(async move {
             let detector = DetectionChain::default_chain();
+            let mut tracker = ConfidenceTracker::new();
+            let mut osc = crate::agent::OscMetadata::new();
             loop {
                 tokio::time::sleep(Duration::from_millis(300)).await;
 
@@ -172,16 +176,35 @@ impl EventLoop {
                 };
 
                 if let Some(data) = scrollback {
-                    let osc = crate::agent::OscMetadata::new();
-                    let (agent, agent_state) = detector.detect(&data, &osc);
+                    // Parse OSC sequences from raw output.
+                    let text = String::from_utf8_lossy(&data);
+                    osc.update_from_output(&text);
 
-                    if prev_agent != Some(agent) || prev_state != Some(agent_state) {
-                        let mut s = state.write().await;
-                        if let Some(pane) = s.pane_mut(pane_id) {
-                            pane.agent = Some(agent);
-                            pane.agent_state = agent_state;
+                    let (candidate, candidate_state) = detector.detect(&data, &osc);
+                    if let Some(confirmed_agent) = tracker.observe(candidate) {
+                        if prev_agent != Some(confirmed_agent) || prev_state != Some(candidate_state) {
+                            let mut s = state.write().await;
+                            if let Some(pane) = s.pane_mut(pane_id) {
+                                pane.agent = Some(confirmed_agent);
+                                pane.agent_state = candidate_state;
+                                // Apply OSC metadata.
+                                if let Some(ref title) = osc.title {
+                                    pane.title = title.clone();
+                                }
+                                if let Some(progress) = osc.progress {
+                                    pane.progress = Some(progress);
+                                }
+                            }
+                            let _ = render_tx.send(true);
+                            // Broadcast agent state change.
+                            if let Some(ref tx) = broadcast_tx {
+                                let agent_name = format!("{:?}", confirmed_agent).to_lowercase();
+                                let state_name = format!("{:?}", candidate_state).to_lowercase();
+                                let _ = tx.send(rpc::agent_state_event(
+                                    pane_id, &agent_name, &state_name,
+                                ));
+                            }
                         }
-                        let _ = render_tx.send(true);
                     }
                 }
 
@@ -371,9 +394,26 @@ impl EventLoop {
                             let pane_area = ratatui::layout::Rect::new(
                                 0, 1, cols, rows.saturating_sub(2),
                             );
+                            // First, check if near a pane border (±2px) for resize.
                             let s = state.read().await;
-                            let rects =
-                                s.pane_tree().compute_layout(pane_area);
+                            let rects = s.pane_tree().compute_layout(pane_area);
+
+                            // Check if mouse is near any pane border for resize.
+                            for (pane_id, rect) in &rects {
+                                let near_left = mx >= rect.x.saturating_sub(2) && mx <= rect.x + 2 && mx > 0;
+                                let near_right = mx >= (rect.x + rect.width).saturating_sub(2) && mx <= rect.x + rect.width + 2;
+                                let near_top = my >= rect.y.saturating_sub(2) && my <= rect.y + 2 && my > 0;
+                                let near_bottom = my >= (rect.y + rect.height).saturating_sub(2) && my <= rect.y + rect.height + 2;
+                                if near_left || near_right || near_top || near_bottom {
+                                    drop(s);
+                                    let mut s2 = state.write().await;
+                                    let delta = if near_left || near_top { 0.02 } else { -0.02 };
+                                    s2.pane_tree_mut().resize(*pane_id, delta);
+                                    let _ = render_tx.send(true);
+                                    return;
+                                }
+                            }
+                            // Otherwise, hit-test pane for scroll.
                             for (pane_id, rect) in &rects {
                                 if mx >= rect.x
                                     && mx < rect.x + rect.width
@@ -382,12 +422,9 @@ impl EventLoop {
                                 {
                                     drop(s);
                                     let mut s2 = state.write().await;
-                                    if let Some(pane) =
-                                        s2.pane_mut(*pane_id)
+                                    if let Some(pane) = s2.pane_mut(*pane_id)
                                     {
-                                        pane.scroll_offset =
-                                            pane.scroll_offset
-                                                .saturating_add(1);
+                                        pane.scroll_offset = pane.scroll_offset.saturating_add(1);
                                     }
                                     return;
                                 }
@@ -470,7 +507,7 @@ impl EventLoop {
                         let tx = merged_pty_tx.clone();
                         tokio::spawn(Self::forward_pty_events(id, rx, tx));
                     }
-                    Self::spawn_detection_task(state.clone(), id, render_tx.clone());
+                    Self::spawn_detection_task(state.clone(), id, render_tx.clone(), broadcast_tx.clone());
                 }
             }
             Command::Quit => {
@@ -512,7 +549,7 @@ impl EventLoop {
                                 let tx = merged_pty_tx.clone();
                                 tokio::spawn(Self::forward_pty_events(new_id, rx, tx));
                             }
-                            Self::spawn_detection_task(state.clone(), new_id, render_tx.clone());
+                            Self::spawn_detection_task(state.clone(), new_id, render_tx.clone(), broadcast_tx.clone());
                         }
                         Err(e) => {
                             tracing::error!("failed to spawn split pane: {e}");
@@ -538,7 +575,7 @@ impl EventLoop {
                                 let tx = merged_pty_tx.clone();
                                 tokio::spawn(Self::forward_pty_events(new_id, rx, tx));
                             }
-                            Self::spawn_detection_task(state.clone(), new_id, render_tx.clone());
+                            Self::spawn_detection_task(state.clone(), new_id, render_tx.clone(), broadcast_tx.clone());
                         }
                         Err(e) => {
                             tracing::error!("failed to spawn split pane: {e}");
@@ -628,7 +665,7 @@ impl EventLoop {
                         let tx = merged_pty_tx.clone();
                         tokio::spawn(Self::forward_pty_events(id, rx, tx));
                     }
-                    Self::spawn_detection_task(state.clone(), id, render_tx.clone());
+                    Self::spawn_detection_task(state.clone(), id, render_tx.clone(), broadcast_tx.clone());
                 }
             }
             Command::NextTab => {

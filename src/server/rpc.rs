@@ -198,6 +198,7 @@ async fn handle_pane_spawn(
         state.clone(),
         new_id,
         tokio::sync::watch::channel(false).0, // dummy render_tx for headless
+        None, // no broadcast in RPC context
     );
 
     Ok(json!({ "pane_id": new_id.0 }))

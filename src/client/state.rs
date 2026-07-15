@@ -6,17 +6,22 @@
 
 use crate::core::pane_state::{AgentState, PaneId, PaneState};
 use crate::core::pane_tree::PaneTree;
+use crate::core::workspace::Workspace;
 use serde::{Deserialize, Serialize};
 
 /// Render-only projection of server state for the TUI client.
 ///
-/// Mirrors the subset of `AppState` relevant for rendering: pane layout,
-/// scrollback, agent status, and UI flags. Contains no OS resources.
+/// Mirrors the subset of `AppState` relevant for rendering: workspace tabs,
+/// pane layout, scrollback, agent status, and UI flags. Contains no OS resources.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClientState {
-    /// Pane data (scrollback, agent, title, etc.).
+    /// All workspace tabs (pane groups).
+    pub workspaces: Vec<Workspace>,
+    /// Index of the currently active workspace.
+    pub active_workspace: usize,
+    /// Pane data (scrollback, agent, title, etc.) — kept in sync with active workspace.
     pub panes: Vec<PaneState>,
-    /// Layout tree for pane geometry.
+    /// Layout tree for pane geometry — kept in sync with active workspace.
     #[serde(skip)]
     pub pane_tree: PaneTree,
     /// Which pane has focus.
@@ -36,6 +41,8 @@ pub struct ClientState {
 impl Default for ClientState {
     fn default() -> Self {
         Self {
+            workspaces: Vec::new(),
+            active_workspace: 0,
             panes: Vec::new(),
             pane_tree: PaneTree::new(PaneId(0)),
             active_pane: None,

@@ -1,19 +1,19 @@
 use crate::core::pane_state::{PaneId, PaneState};
 use crate::core::pane_tree::PaneTree;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A workspace is a collection of panes grouped into one logical tab.
 ///
 /// Each workspace owns its own pane tree and pane states, isolating
 /// layouts between tabs. Methods mirror the original AppState pane
 /// methods so delegation is transparent.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Workspace {
     /// Unique workspace identifier.
     pub id: usize,
     /// Display name shown in the tab bar.
     pub name: String,
-    /// Binary tree of pane splits for this workspace.
+    /// Binary tree of pane splits — governs layout geometry.
     #[serde(skip)]
     pub pane_tree: PaneTree,
     /// Pure-data pane states, keyed by PaneId.

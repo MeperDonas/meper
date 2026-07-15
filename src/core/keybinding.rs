@@ -199,6 +199,17 @@ pub fn default_bindings() -> Vec<(Vec<KeyEvent>, Command)> {
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('t'), none)], Command::NewTab),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('n'), none)], Command::NextTab),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('p'), none)], Command::PrevTab),
+        (
+            vec![ctrl_a, KeyEvent::new(KeyCode::Char(','), none)],
+            Command::RenameTab(String::new()),
+        ),
+        (
+            vec![
+                ctrl_a,
+                KeyEvent::new(KeyCode::Char('X'), KeyModifiers::SHIFT),
+            ],
+            Command::CloseTab,
+        ),
     ]
 }
 
