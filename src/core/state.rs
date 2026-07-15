@@ -1,35 +1,30 @@
 use crate::config::MeperConfig;
 use crate::core::keybinding::{DispatchResult, KeybindingTrie, PrefixState};
 use crate::core::pane_state::{AgentState, PaneId, PaneState};
+use crate::core::pane_tree::PaneTree;
 use crate::core::session_manager::SessionManager;
 
 /// Central application state shared between the event loop and render loop
 /// via `Arc<Mutex<AppState>>`.
-///
-/// `pane_tree` holds pure data (no OS resources, no PTY handles, no tokio
-/// channels). All runtime resources live in `sessions` (which owns
-/// `PaneRuntime` instances per pane).
 pub struct AppState {
     /// Loaded user configuration.
     pub config: MeperConfig,
     /// Runtime sessions — owns PTY handles and I/O channels per pane.
     pub sessions: SessionManager,
-    /// Binary tree of pane splits and their data.
-    pub pane_tree: Vec<PaneState>,
+    /// Binary tree of pane splits — governs layout geometry and navigation.
+    pub pane_tree: PaneTree,
+    /// Pure-data pane states, keyed by PaneId. Always kept in sync with `pane_tree`.
+    pub panes: Vec<PaneState>,
     /// The keybinding trie with built-in and user-defined chords.
     pub trie: KeybindingTrie,
     /// Active prefix state (Some while inside a key chord).
     pub prefix: Option<PrefixState>,
-    /// The currently focused pane ID.
-    pub active_pane: Option<PaneId>,
     /// Whether the sidebar overlay is visible.
     pub sidebar_visible: bool,
     /// Whether the command palette modal is open.
     pub palette_open: bool,
     /// Set to true to signal the event loop to shut down.
     pub quit_requested: bool,
-    /// Counter for generating unique pane IDs.
-    next_pane_id: usize,
 }
 
 impl AppState {
@@ -37,14 +32,14 @@ impl AppState {
         Self {
             config,
             sessions: SessionManager::new(),
-            pane_tree: Vec::new(),
+            // Placeholder — real tree is created when first pane spawns.
+            pane_tree: PaneTree::new(PaneId(0)),
+            panes: Vec::new(),
             trie: KeybindingTrie::with_defaults(),
             prefix: None,
-            active_pane: None,
             sidebar_visible: false,
             palette_open: false,
             quit_requested: false,
-            next_pane_id: 0,
         }
     }
 
@@ -53,25 +48,39 @@ impl AppState {
         self.trie.dispatch(key, &mut self.prefix)
     }
 
-    /// Allocate a new unique `PaneId`.
-    pub fn next_pane_id(&mut self) -> PaneId {
-        let id = PaneId(self.next_pane_id);
-        self.next_pane_id += 1;
-        id
+    /// The currently focused pane ID (delegates to PaneTree).
+    pub fn active_pane(&self) -> Option<PaneId> {
+        if self.panes.is_empty() {
+            None
+        } else {
+            Some(self.pane_tree.active())
+        }
     }
 
-    /// Add a new `PaneState` to the tree.
+    /// Set the currently focused pane.
+    pub fn set_active_pane(&mut self, id: PaneId) {
+        self.pane_tree.set_active(id);
+    }
+
+    /// Add a new `PaneState` and register it in the tree.
+    /// If this is the first pane, replaces the tree entirely.
     pub fn add_pane(&mut self, pane: PaneState) {
-        self.pane_tree.push(pane);
+        let id = pane.id;
+        if self.panes.is_empty() {
+            self.pane_tree = PaneTree::new(id);
+        }
+        self.panes.push(pane);
     }
 
-    /// Remove a pane by ID from the tree. Returns `true` if it was found.
+    /// Remove a pane by ID from both the tree and the data vec.
+    /// Returns `true` if it was found.
     pub fn remove_pane(&mut self, id: PaneId) -> bool {
-        if let Some(pos) = self.pane_tree.iter().position(|p| p.id == id) {
-            self.pane_tree.remove(pos);
-            // If the removed pane was active, select the first remaining one.
-            if self.active_pane == Some(id) {
-                self.active_pane = self.pane_tree.first().map(|p| p.id);
+        if let Some(pos) = self.panes.iter().position(|p| p.id == id) {
+            self.panes.remove(pos);
+            let new_focus = self.pane_tree.close(id);
+            if new_focus.is_none() {
+                // Tree is empty.
+                self.panes.clear();
             }
             true
         } else {
@@ -79,32 +88,52 @@ impl AppState {
         }
     }
 
-    /// Find a pane by ID (mutable reference).
-    pub fn pane_mut(&mut self, id: PaneId) -> Option<&mut PaneState> {
-        self.pane_tree.iter_mut().find(|p| p.id == id)
+    /// Split the pane at `target_id` in the given direction.
+    /// Returns the new PaneId if the split was successful.
+    pub fn split_pane(&mut self, target_id: PaneId, direction: crate::core::pane_tree::Direction) -> Option<PaneId> {
+        let shell = self.config.shell.clone();
+        match self.sessions.spawn_inner(&shell) {
+            Ok(new_id) => {
+                let new_pane = PaneState::new(new_id, shell);
+                // Tell the tree about the split (it generates its own ID, but
+                // we use the SessionManager-generated one which matches the PTY).
+                // For tree split, we need to use our PaneId. Override:
+                self.pane_tree
+                    .split_specific(target_id, direction, new_id);
+                self.panes.push(new_pane);
+                Some(new_id)
+            }
+            Err(e) => {
+                tracing::error!("failed to spawn split pane: {e}");
+                None
+            }
+        }
     }
 
-    /// Find a pane by ID (immutable reference).    
+    /// Find a pane by ID (mutable reference).
+    pub fn pane_mut(&mut self, id: PaneId) -> Option<&mut PaneState> {
+        self.panes.iter_mut().find(|p| p.id == id)
+    }
+
+    /// Find a pane by ID (immutable reference).
     pub fn pane(&self, id: PaneId) -> Option<&PaneState> {
-        self.pane_tree.iter().find(|p| p.id == id)
+        self.panes.iter().find(|p| p.id == id)
     }
 
     /// Get the active `PaneState` if one is set.
     pub fn active_pane_state(&self) -> Option<&PaneState> {
-        self.active_pane.and_then(|id| self.pane(id))
+        self.active_pane().and_then(|id| self.pane(id))
     }
 
     /// Get the active `PaneState` mutably if one is set.
     pub fn active_pane_state_mut(&mut self) -> Option<&mut PaneState> {
-        self.active_pane.and_then(|id| self.pane_mut(id))
+        self.active_pane().and_then(|id| self.pane_mut(id))
     }
 
     /// Append PTY output bytes to a pane's scrollback buffer.
-    /// Caps the buffer at ~100 KB to prevent unbounded growth.
     pub fn append_output(&mut self, pane_id: PaneId, data: &[u8]) {
         if let Some(pane) = self.pane_mut(pane_id) {
             pane.scrollback.extend_from_slice(data);
-            // Keep the buffer from growing unbounded (scrollback limit).
             if pane.scrollback.len() > 100_000 {
                 let excess = pane.scrollback.len() - 100_000;
                 let new_start = pane

@@ -28,8 +28,7 @@ impl StatefulWidget for AppWidget {
         let pane_area = main[1];
 
         // Render panes. If no panes exist, show a placeholder.
-        if state.pane_tree.is_empty() {
-            // Layer 1: pane area — empty state
+        if state.panes.is_empty() {
             StatusBar {
                 prefix_active: state.prefix.is_some(),
                 pane_count: 0,
@@ -41,28 +40,19 @@ impl StatefulWidget for AppWidget {
             return;
         }
 
-        // Layer 1: split pane area into horizontal or vertical sections.
-        // For now, simple vertical stack. PaneTree.compute_layout()
-        // (Phase 2B) will provide proper binary tree geometry.
-        let pane_count = state.pane_tree.len();
-        let constraints: Vec<Constraint> = (0..pane_count)
-            .map(|_| Constraint::Ratio(1, pane_count as u32))
-            .collect();
+        // Layer 1: compute pane layout using the binary tree.
+        let pane_rects = state.pane_tree.compute_layout(pane_area);
+        let active_id = state.active_pane();
 
-        let pane_rects = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints(constraints)
-            .split(pane_area);
-
-        for (i, pane) in state.pane_tree.iter().enumerate() {
-            if i < pane_rects.len() {
-                let focused = state.active_pane == Some(pane.id);
-                TerminalPane { pane, focused }.render(pane_rects[i], buf);
+        for (pane_id, rect) in &pane_rects {
+            if let Some(pane) = state.panes.iter().find(|p| p.id == *pane_id) {
+                let focused = active_id == Some(*pane_id);
+                TerminalPane { pane, focused }.render(*rect, buf);
             }
         }
 
-        // Layer 2: status bar (always on top of pane area — actually it goes
-        // at the bottom of the full area).
+        // Layer 2: status bar
+        let pane_count = state.panes.len();
         let active_pane_data = state.active_pane_state();
         StatusBar {
             prefix_active: state.prefix.is_some(),
@@ -84,7 +74,6 @@ impl StatefulWidget for AppWidget {
                 width: sidebar_width,
                 height: area.height.saturating_sub(1),
             };
-            // Clear the area behind the sidebar to prevent double-drawing.
             Clear.render(sidebar_area, buf);
             let sidebar_block = Block::default()
                 .borders(Borders::RIGHT)
@@ -92,7 +81,6 @@ impl StatefulWidget for AppWidget {
                 .style(Style::default().bg(Color::Rgb(30, 30, 30)));
             sidebar_block.render(sidebar_area, buf);
 
-            // Render pane list inside sidebar.
             let inner = {
                 let mut r = sidebar_area;
                 r.x += 1;
@@ -101,7 +89,7 @@ impl StatefulWidget for AppWidget {
                 r.height = r.height.saturating_sub(2);
                 r
             };
-            for (i, pane) in state.pane_tree.iter().enumerate() {
+            for (i, pane) in state.panes.iter().enumerate() {
                 if i as u16 >= inner.height {
                     break;
                 }
@@ -116,7 +104,7 @@ impl StatefulWidget for AppWidget {
                 } else {
                     pane.title.clone()
                 };
-                let is_active = state.active_pane == Some(pane.id);
+                let is_active = active_id == Some(pane.id);
                 let style = if is_active {
                     Style::default().fg(Color::Cyan)
                 } else {
@@ -149,7 +137,6 @@ impl StatefulWidget for AppWidget {
                 .style(Style::default().bg(Color::Rgb(40, 40, 40)));
             block.render(popup_area, buf);
 
-            // Search bar placeholder (Phase 2D will wire real input).
             let search_area = Rect {
                 x: popup_area.x + 1,
                 y: popup_area.y + 1,
@@ -166,9 +153,6 @@ impl StatefulWidget for AppWidget {
 }
 
 /// Blocking render loop: waits for state-change notifications, then draws.
-///
-/// Takes ownership of the terminal and returns it on exit so the caller
-/// can perform cleanup (disable raw mode, leave alternate screen).
 pub async fn render_loop(
     state: Arc<Mutex<AppState>>,
     mut terminal: ratatui::Terminal<ratatui::backend::CrosstermBackend<std::io::Stdout>>,
@@ -176,12 +160,8 @@ pub async fn render_loop(
 ) -> anyhow::Result<()> {
     loop {
         if render_rx.changed().await.is_err() {
-            // Sender dropped → event loop exited.
             break;
         }
-
-        // Drain any accumulated notifications so we only redraw once
-        // even if multiple mutations happened between frames.
         while render_rx.has_changed().unwrap_or(false) {
             render_rx.borrow_and_update();
         }

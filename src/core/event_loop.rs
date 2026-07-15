@@ -61,7 +61,6 @@ impl EventLoop {
             // Create corresponding PaneState
             let pane = PaneState::new(id, shell.clone());
             s.add_pane(pane);
-            s.active_pane = Some(id);
 
             // Take the event receiver and forward to merged channel
             if let Some(rx) = s.sessions.take_event_rx(id) {
@@ -176,7 +175,7 @@ impl EventLoop {
                     Self::execute_command(cmd, state, &key);
                 } else if should_forward {
                     let mut s = state.lock().expect("poisoned mutex");
-                    if let Some(active_id) = s.active_pane {
+                    if let Some(active_id) = s.active_pane() {
                         if let Some(bytes) = key_to_bytes(&key) {
                             let _ = s.sessions.forward_input(active_id, bytes);
                         }
@@ -186,7 +185,7 @@ impl EventLoop {
             Event::Resize(cols, rows) => {
                 let mut s = state.lock().expect("poisoned mutex");
                 // Resize all active panes.
-                let ids: Vec<PaneId> = s.pane_tree.iter().map(|p| p.id).collect();
+                let ids: Vec<PaneId> = s.panes.iter().map(|p| p.id).collect();
                 for id in ids {
                     let _ = s.sessions.resize(id, rows, cols);
                 }
@@ -204,7 +203,7 @@ impl EventLoop {
                     Ok(id) => {
                         let pane = PaneState::new(id, shell);
                         s.add_pane(pane);
-                        s.active_pane = Some(id);
+                        s.set_active_pane(id);
                     }
                     Err(e) => {
                         tracing::error!("failed to spawn session: {e}");
@@ -217,8 +216,8 @@ impl EventLoop {
             }
             Command::ClosePane => {
                 let mut s = state.lock().expect("poisoned mutex");
-                if let Some(active_id) = s.active_pane {
-                    if s.pane_tree.len() <= 1 {
+                if let Some(active_id) = s.active_pane() {
+                    if s.panes.len() <= 1 {
                         // Last pane — quit.
                         s.quit_requested = true;
                     } else {
@@ -229,59 +228,46 @@ impl EventLoop {
             }
             Command::SplitHorizontal => {
                 let mut s = state.lock().expect("poisoned mutex");
-                if let Some(_active_id) = s.active_pane {
-                    let shell = s.config.shell.clone();
-                    match s.sessions.spawn_inner(&shell) {
-                        Ok(new_id) => {
-                            let pane = PaneState::new(new_id, shell);
-                            s.add_pane(pane);
-                            s.active_pane = Some(new_id);
-                        }
-                        Err(e) => {
-                            tracing::error!("failed to spawn split pane: {e}");
-                        }
-                    }
+                if let Some(active_id) = s.active_pane() {
+                    s.split_pane(active_id, crate::core::pane_tree::Direction::Horizontal);
                 }
             }
             Command::SplitVertical => {
                 let mut s = state.lock().expect("poisoned mutex");
-                if let Some(_active_id) = s.active_pane {
-                    let shell = s.config.shell.clone();
-                    match s.sessions.spawn_inner(&shell) {
-                        Ok(new_id) => {
-                            let pane = PaneState::new(new_id, shell);
-                            s.add_pane(pane);
-                            s.active_pane = Some(new_id);
-                        }
-                        Err(e) => {
-                            tracing::error!("failed to spawn split pane: {e}");
-                        }
+                if let Some(active_id) = s.active_pane() {
+                    s.split_pane(active_id, crate::core::pane_tree::Direction::Vertical);
+                }
+            }
+            Command::NavigateLeft => {
+                let mut s = state.lock().expect("poisoned mutex");
+                if let Some(current) = s.active_pane() {
+                    if let Some(next) = s.pane_tree.navigate(current, crate::core::pane_tree::Direction::Horizontal) {
+                        s.set_active_pane(next);
                     }
                 }
             }
-            Command::NavigateLeft | Command::NavigateRight | Command::NavigateUp | Command::NavigateDown => {
+            Command::NavigateRight => {
                 let mut s = state.lock().expect("poisoned mutex");
-                // For now, cycle through panes linearly. The proper tree-based
-                // navigation lands in Phase 2B.
-                if s.pane_tree.len() <= 1 {
-                    return;
+                if let Some(current) = s.active_pane() {
+                    if let Some(next) = s.pane_tree.navigate_forward(current) {
+                        s.set_active_pane(next);
+                    }
                 }
-                if let Some(current) = s.active_pane {
-                    let current_idx = s
-                        .pane_tree
-                        .iter()
-                        .position(|p| p.id == current)
-                        .unwrap_or(0);
-                    let next_idx = if matches!(cmd, Command::NavigateLeft | Command::NavigateUp) {
-                        if current_idx == 0 {
-                            s.pane_tree.len() - 1
-                        } else {
-                            current_idx - 1
-                        }
-                    } else {
-                        (current_idx + 1) % s.pane_tree.len()
-                    };
-                    s.active_pane = Some(s.pane_tree[next_idx].id);
+            }
+            Command::NavigateUp => {
+                let mut s = state.lock().expect("poisoned mutex");
+                if let Some(current) = s.active_pane() {
+                    if let Some(next) = s.pane_tree.navigate(current, crate::core::pane_tree::Direction::Vertical) {
+                        s.set_active_pane(next);
+                    }
+                }
+            }
+            Command::NavigateDown => {
+                let mut s = state.lock().expect("poisoned mutex");
+                if let Some(current) = s.active_pane() {
+                    if let Some(next) = s.pane_tree.navigate_forward(current) {
+                        s.set_active_pane(next);
+                    }
                 }
             }
             Command::ToggleSidebar => {
@@ -292,9 +278,17 @@ impl EventLoop {
                 let mut s = state.lock().expect("poisoned mutex");
                 s.palette_open = true;
             }
-            Command::ResizeIncrease | Command::ResizeDecrease => {
-                // Full resize logic lands in Phase 2B with PaneTree.
-                // For now, no-op.
+            Command::ResizeIncrease => {
+                let mut s = state.lock().expect("poisoned mutex");
+                if let Some(active_id) = s.active_pane() {
+                    s.pane_tree.resize(active_id, 0.05);
+                }
+            }
+            Command::ResizeDecrease => {
+                let mut s = state.lock().expect("poisoned mutex");
+                if let Some(active_id) = s.active_pane() {
+                    s.pane_tree.resize(active_id, -0.05);
+                }
             }
         }
     }
@@ -310,8 +304,8 @@ impl EventLoop {
                 let mut s = state.lock().expect("poisoned mutex");
                 let pid = PaneId(sid);
                 tracing::info!("session {sid} started (pane {pane_id:?})");
-                if s.active_pane.is_none() {
-                    s.active_pane = Some(pid);
+                if s.active_pane().is_none() {
+                    s.set_active_pane(pid);
                 }
             }
             PtyEvent::Output(data) => {
@@ -331,10 +325,10 @@ impl EventLoop {
 
                 // If the exited session was the active one, switch to another
                 // pane or quit if it was the last one.
-                if s.active_pane == Some(pane_id) {
+                if s.active_pane() == Some(pane_id) {
                     let _ = s.sessions.kill(pane_id);
                     s.remove_pane(pane_id);
-                    if s.pane_tree.is_empty() {
+                    if s.panes.is_empty() {
                         s.quit_requested = true;
                     }
                 } else {
