@@ -3,21 +3,27 @@ use crate::core::keybinding::{DispatchResult, KeybindingTrie, PrefixState};
 use crate::core::pane_state::{AgentState, PaneId, PaneState};
 use crate::core::pane_tree::PaneTree;
 use crate::core::session_manager::SessionManager;
+use serde::Serialize;
 
 /// Central application state shared between the event loop and render loop
-/// via `Arc<Mutex<AppState>>`.
+/// via `Arc<tokio::sync::RwLock<AppState>>`.
+#[derive(Serialize)]
 pub struct AppState {
     /// Loaded user configuration.
     pub config: MeperConfig,
     /// Runtime sessions — owns PTY handles and I/O channels per pane.
+    #[serde(skip)]
     pub sessions: SessionManager,
     /// Binary tree of pane splits — governs layout geometry and navigation.
+    #[serde(skip)]
     pub pane_tree: PaneTree,
     /// Pure-data pane states, keyed by PaneId. Always kept in sync with `pane_tree`.
     pub panes: Vec<PaneState>,
     /// The keybinding trie with built-in and user-defined chords.
+    #[serde(skip)]
     pub trie: KeybindingTrie,
     /// Active prefix state (Some while inside a key chord).
+    #[serde(skip)]
     pub prefix: Option<PrefixState>,
     /// Whether the sidebar overlay is visible.
     pub sidebar_visible: bool,

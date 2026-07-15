@@ -62,6 +62,8 @@ pub enum Command {
     ResizeDecrease,
     /// Spawn a new session inside a fresh ConPTY.
     NewSession,
+    /// Detach the client from the server (Ctrl+a d).
+    Detach,
     /// Quit meper entirely.
     Quit,
 }

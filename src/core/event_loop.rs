@@ -6,10 +6,11 @@ use crate::core::state::AppState;
 use crate::pty::session::PtyEvent;
 use anyhow::Context;
 use crossterm::event::{Event, KeyEventKind, KeyModifiers};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::sync::watch;
+use tokio::sync::RwLock;
 
 /// Runs the central async event loop — polls crossterm input, PTY events,
 /// and manages prefix timeouts. All mutations flow through `AppState`;
@@ -22,7 +23,7 @@ impl EventLoop {
     /// `render_tx` is notified on every state mutation so the render loop
     /// can redraw the UI.
     pub async fn run(
-        state: Arc<Mutex<AppState>>,
+        state: Arc<RwLock<AppState>>,
         render_tx: watch::Sender<bool>,
     ) -> anyhow::Result<()> {
         // ---- crossterm input reader (blocking -> mpsc) --------------------
@@ -50,7 +51,7 @@ impl EventLoop {
 
         // ---- spawn initial session ----------------------------------------
         {
-            let mut s = state.lock().expect("poisoned mutex");
+            let mut s = state.write().await;
             let shell = s.config.shell.clone();
 
             // Spawn PTY through SessionManager
@@ -77,7 +78,7 @@ impl EventLoop {
         loop {
             // Build the prefix-timeout future BEFORE locking state.
             let timeout_dur = {
-                let s = state.lock().expect("poisoned mutex");
+                let s = state.read().await;
                 if s.quit_requested {
                     break;
                 }
@@ -102,17 +103,17 @@ impl EventLoop {
             tokio::select! {
                 // ---- crossterm input ---------------------------------------
                 Some(event) = input_rx.recv() => {
-                    Self::handle_input_event(event, &state, &render_tx, &merged_pty_tx);
+                    Self::handle_input_event(event, &state, &render_tx, &merged_pty_tx).await;
                 }
 
                 // ---- PTY output (merged from all panes) --------------------
                 Some((pane_id, pty_event)) = merged_pty_rx.recv() => {
-                    Self::handle_pty_event(pane_id, pty_event, &state, &merged_pty_tx);
+                    Self::handle_pty_event(pane_id, pty_event, &state, &merged_pty_tx).await;
                 }
 
                 // ---- prefix timeout ----------------------------------------
                 () = timeout_fut => {
-                    let mut s = state.lock().expect("poisoned mutex");
+                    let mut s = state.write().await;
                     s.prefix = None;
                 }
             }
@@ -145,7 +146,7 @@ impl EventLoop {
     /// Spawn a background detection task for `pane_id` that polls PTY
     /// scrollback every 300ms and updates the agent state.
     fn spawn_detection_task(
-        state: Arc<Mutex<AppState>>,
+        state: Arc<RwLock<AppState>>,
         pane_id: PaneId,
         render_tx: watch::Sender<bool>,
     ) {
@@ -155,7 +156,7 @@ impl EventLoop {
                 tokio::time::sleep(Duration::from_millis(300)).await;
 
                 let scrollback = {
-                    let s = state.lock().expect("poisoned mutex");
+                    let s = state.read().await;
                     s.pane(pane_id).map(|p| p.scrollback.clone())
                 };
 
@@ -163,7 +164,7 @@ impl EventLoop {
                     let osc = crate::agent::OscMetadata::new();
                     let (agent, agent_state) = detector.detect(&data, &osc);
 
-                    let mut s = state.lock().expect("poisoned mutex");
+                    let mut s = state.write().await;
                     if let Some(pane) = s.pane_mut(pane_id) {
                         pane.agent = Some(agent);
                         pane.agent_state = agent_state;
@@ -173,7 +174,7 @@ impl EventLoop {
 
                 // Stop if pane was removed.
                 {
-                    let s = state.lock().expect("poisoned mutex");
+                    let s = state.read().await;
                     if s.pane(pane_id).is_none() {
                         break;
                     }
@@ -187,9 +188,9 @@ impl EventLoop {
 
     // ---- event handlers ---------------------------------------------------
 
-    fn handle_input_event(
+    async fn handle_input_event(
         event: Event,
-        state: &Arc<Mutex<AppState>>,
+        state: &Arc<RwLock<AppState>>,
         render_tx: &watch::Sender<bool>,
         merged_pty_tx: &mpsc::UnboundedSender<(PaneId, PtyEvent)>,
     ) {
@@ -201,7 +202,7 @@ impl EventLoop {
 
                 // If palette is open, handle keys specially.
                 {
-                    let s = state.lock().expect("poisoned mutex");
+                    let s = state.read().await;
                     if s.palette_open {
                         let kc = key.code;
                         let km = key.modifiers;
@@ -209,13 +210,13 @@ impl EventLoop {
 
                         match kc {
                             crossterm::event::KeyCode::Esc => {
-                                let mut s = state.lock().expect("poisoned mutex");
+                                let mut s = state.write().await;
                                 s.palette_open = false;
                                 s.palette_query.clear();
                             }
                             crossterm::event::KeyCode::Enter => {
                                 // Execute the top result from fuzzy match.
-                                let mut s = state.lock().expect("poisoned mutex");
+                                let mut s = state.write().await;
                                 let query = s.palette_query.clone();
                                 let registry = crate::ui::command_palette::ActionRegistry::with_defaults();
                                 let results = crate::ui::command_palette::FuzzyMatcher::filter(
@@ -226,19 +227,19 @@ impl EventLoop {
                                     s.palette_open = false;
                                     s.palette_query.clear();
                                     drop(s);
-                                    Self::execute_command(cmd, state, render_tx, merged_pty_tx);
+                                    Self::execute_command(cmd, state, render_tx, merged_pty_tx).await;
                                 } else {
                                     s.palette_open = false;
                                     s.palette_query.clear();
                                 }
                             }
                             crossterm::event::KeyCode::Backspace => {
-                                let mut s = state.lock().expect("poisoned mutex");
+                                let mut s = state.write().await;
                                 s.palette_query.pop();
                             }
                             crossterm::event::KeyCode::Char(c) if km == KeyModifiers::NONE || km == KeyModifiers::SHIFT =>
                             {
-                                let mut s = state.lock().expect("poisoned mutex");
+                                let mut s = state.write().await;
                                 s.palette_query.push(c);
                             }
                             _ => {}
@@ -248,7 +249,7 @@ impl EventLoop {
                 }
 
                 let (command, should_forward) = {
-                    let mut s = state.lock().expect("poisoned mutex");
+                    let mut s = state.write().await;
                     let result = s.dispatch_key(key);
                     match result {
                         DispatchResult::Command(cmd) => (Some(cmd), false),
@@ -258,9 +259,9 @@ impl EventLoop {
                 };
 
                 if let Some(cmd) = command {
-                    Self::execute_command(cmd, state, render_tx, merged_pty_tx);
+                    Self::execute_command(cmd, state, render_tx, merged_pty_tx).await;
                 } else if should_forward {
-                    let mut s = state.lock().expect("poisoned mutex");
+                    let mut s = state.write().await;
                     if let Some(active_id) = s.active_pane() {
                         if let Some(bytes) = key_to_bytes(&key) {
                             let _ = s.sessions.forward_input(active_id, bytes);
@@ -269,7 +270,7 @@ impl EventLoop {
                 }
             }
             Event::Resize(cols, rows) => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 // Resize all active panes.
                 let ids: Vec<PaneId> = s.panes.iter().map(|p| p.id).collect();
                 for id in ids {
@@ -280,39 +281,49 @@ impl EventLoop {
         }
     }
 
-    fn execute_command(
+    async fn execute_command(
         cmd: Command,
-        state: &Arc<Mutex<AppState>>,
+        state: &Arc<RwLock<AppState>>,
         render_tx: &watch::Sender<bool>,
         merged_pty_tx: &mpsc::UnboundedSender<(PaneId, PtyEvent)>,
     ) {
         match cmd {
             Command::NewSession => {
-                let mut s = state.lock().expect("poisoned mutex");
-                let shell = s.config.shell.clone();
-                match s.sessions.spawn_inner(&shell) {
-                    Ok(id) => {
-                        let pane = PaneState::new(id, shell);
-                        s.add_pane(pane);
-                        s.set_active_pane(id);
-                        // Forward PTY events + spawn detection.
-                        if let Some(rx) = s.sessions.take_event_rx(id) {
-                            let tx = merged_pty_tx.clone();
-                            tokio::spawn(Self::forward_pty_events(id, rx, tx));
+                let (shell, id) = {
+                    let mut s = state.write().await;
+                    let shell = s.config.shell.clone();
+                    match s.sessions.spawn_inner(&shell) {
+                        Ok(id) => (shell, Some(id)),
+                        Err(e) => {
+                            tracing::error!("failed to spawn session: {e}");
+                            (shell, None)
                         }
-                        Self::spawn_detection_task(state.clone(), id, render_tx.clone());
                     }
-                    Err(e) => {
-                        tracing::error!("failed to spawn session: {e}");
+                };
+                if let Some(id) = id {
+                    let mut s = state.write().await;
+                    let pane = PaneState::new(id, shell);
+                    s.add_pane(pane);
+                    s.set_active_pane(id);
+                    // Forward PTY events + spawn detection.
+                    if let Some(rx) = s.sessions.take_event_rx(id) {
+                        let tx = merged_pty_tx.clone();
+                        tokio::spawn(Self::forward_pty_events(id, rx, tx));
                     }
+                    Self::spawn_detection_task(state.clone(), id, render_tx.clone());
                 }
             }
             Command::Quit => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 s.quit_requested = true;
             }
+            Command::Detach => {
+                // Client detach: handled by the client-side dispatch.
+                // In embedded mode, this is a no-op at the server level.
+                tracing::info!("Detach command received");
+            }
             Command::ClosePane => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 if let Some(active_id) = s.active_pane() {
                     if s.panes.len() <= 1 {
                         // Last pane — quit.
@@ -324,7 +335,7 @@ impl EventLoop {
                 }
             }
             Command::SplitHorizontal => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 if let Some(active_id) = s.active_pane() {
                     let shell = s.config.shell.clone();
                     match s.sessions.spawn_inner(&shell) {
@@ -346,7 +357,7 @@ impl EventLoop {
                 }
             }
             Command::SplitVertical => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 if let Some(active_id) = s.active_pane() {
                     let shell = s.config.shell.clone();
                     match s.sessions.spawn_inner(&shell) {
@@ -368,7 +379,7 @@ impl EventLoop {
                 }
             }
             Command::NavigateLeft => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 if let Some(current) = s.active_pane() {
                     if let Some(next) = s.pane_tree.navigate(current, crate::core::pane_tree::Direction::Horizontal) {
                         s.set_active_pane(next);
@@ -376,7 +387,7 @@ impl EventLoop {
                 }
             }
             Command::NavigateRight => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 if let Some(current) = s.active_pane() {
                     if let Some(next) = s.pane_tree.navigate_forward(current) {
                         s.set_active_pane(next);
@@ -384,7 +395,7 @@ impl EventLoop {
                 }
             }
             Command::NavigateUp => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 if let Some(current) = s.active_pane() {
                     if let Some(next) = s.pane_tree.navigate(current, crate::core::pane_tree::Direction::Vertical) {
                         s.set_active_pane(next);
@@ -392,7 +403,7 @@ impl EventLoop {
                 }
             }
             Command::NavigateDown => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 if let Some(current) = s.active_pane() {
                     if let Some(next) = s.pane_tree.navigate_forward(current) {
                         s.set_active_pane(next);
@@ -400,21 +411,21 @@ impl EventLoop {
                 }
             }
             Command::ToggleSidebar => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 s.sidebar_visible = !s.sidebar_visible;
             }
             Command::OpenPalette => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 s.palette_open = true;
             }
             Command::ResizeIncrease => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 if let Some(active_id) = s.active_pane() {
                     s.pane_tree.resize(active_id, 0.05);
                 }
             }
             Command::ResizeDecrease => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 if let Some(active_id) = s.active_pane() {
                     s.pane_tree.resize(active_id, -0.05);
                 }
@@ -422,15 +433,15 @@ impl EventLoop {
         }
     }
 
-    fn handle_pty_event(
+    async fn handle_pty_event(
         pane_id: PaneId,
         event: PtyEvent,
-        state: &Arc<Mutex<AppState>>,
+        state: &Arc<RwLock<AppState>>,
         _merged_pty_tx: &mpsc::UnboundedSender<(PaneId, PtyEvent)>,
     ) {
         match event {
             PtyEvent::Started(sid) => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 let pid = PaneId(sid);
                 tracing::info!("session {sid} started (pane {pane_id:?})");
                 if s.active_pane().is_none() {
@@ -438,7 +449,7 @@ impl EventLoop {
                 }
             }
             PtyEvent::Output(data) => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 s.append_output(pane_id, &data);
                 // Feed bytes through the terminal parser for clean rendering.
                 if let Some(screen_text) = s.sessions.process_pty_output(pane_id, &data) {
@@ -448,7 +459,7 @@ impl EventLoop {
                 }
             }
             PtyEvent::Error(msg) => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 let err_bytes = format!("\r\n[PTY ERROR] {msg}\r\n").into_bytes();
                 s.append_output(pane_id, &err_bytes);
                 if let Some(pane) = s.pane_mut(pane_id) {
@@ -456,7 +467,7 @@ impl EventLoop {
                 }
             }
             PtyEvent::Exited(sid) => {
-                let mut s = state.lock().expect("poisoned mutex");
+                let mut s = state.write().await;
                 tracing::info!("session {sid} exited (pane {pane_id:?})");
                 let exit_msg = format!("\r\n[Session {sid} exited]\r\n").into_bytes();
                 s.append_output(pane_id, &exit_msg);

@@ -8,8 +8,9 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, StatefulWidget, Widget};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use tokio::sync::watch;
+use tokio::sync::RwLock;
 
 /// Top-level ratatui widget that lays out panes, status bar, and overlays.
 pub struct AppWidget;
@@ -179,7 +180,7 @@ impl StatefulWidget for AppWidget {
 
 /// Blocking render loop: waits for state-change notifications, then draws.
 pub async fn render_loop(
-    state: Arc<Mutex<AppState>>,
+    state: Arc<RwLock<AppState>>,
     mut terminal: ratatui::Terminal<ratatui::backend::CrosstermBackend<std::io::Stdout>>,
     mut render_rx: watch::Receiver<bool>,
 ) -> anyhow::Result<()> {
@@ -191,8 +192,8 @@ pub async fn render_loop(
             render_rx.borrow_and_update();
         }
 
+        let mut s = state.write().await;
         terminal.draw(|f| {
-            let mut s = state.lock().expect("poisoned mutex");
             f.render_stateful_widget(AppWidget, f.area(), &mut *s);
         })?;
     }

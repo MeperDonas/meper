@@ -181,6 +181,7 @@ pub fn default_bindings() -> Vec<(Vec<KeyEvent>, Command)> {
     vec![
         // Session
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('c'), none)], Command::NewSession),
+        (vec![ctrl_a, KeyEvent::new(KeyCode::Char('d'), none)], Command::Detach),
         (vec![ctrl_a, KeyEvent::new(KeyCode::Char('q'), none)], Command::Quit),
 
         // Navigation (vim-style h/j/k/l)
